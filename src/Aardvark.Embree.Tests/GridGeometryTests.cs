@@ -305,8 +305,8 @@ public class GridGeometryTests
             }
         };
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var gridBuffer = EmbreeBuffer.Create(device, grids);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var gridBuffer = EmbreeBuffer.Create(device, grids);
 
         using var gridGeom = new GridGeometry(device, vertexBuffer, 0, vertices.Length,
                                               gridBuffer, 0, grids.Length,

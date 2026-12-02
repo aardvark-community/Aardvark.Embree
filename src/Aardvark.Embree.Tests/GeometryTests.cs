@@ -66,8 +66,8 @@ public class TriangleGeometryTests
 
         var indices = new int[] { 0, 1, 2 };
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         using var geometry = new TriangleGeometry(device, vertexBuffer, 0, vertices.Length, indexBuffer, 0, 1, RTCBuildQuality.Medium);
 
@@ -254,8 +254,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -286,8 +286,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, sizeof(int) * 4, 2);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -314,8 +314,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -346,8 +346,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -376,8 +376,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -407,8 +407,8 @@ public class QuadGeometryTests
 
         using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, RTCBuildQuality.Medium);
 
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
+        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+        using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
         EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
@@ -441,8 +441,8 @@ public class QuadGeometryTests
         {
             using var geometry = new EmbreeGeometry(device, RTCGeometryType.Quad, quality);
 
-            var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-            var indexBuffer = EmbreeBuffer.Create(device, indices);
+            using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
+            using var indexBuffer = EmbreeBuffer.Create(device, indices);
 
             EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, indexBuffer.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)1);
             EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, vertexBuffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
