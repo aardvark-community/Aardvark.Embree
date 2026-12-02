@@ -1,4 +1,5 @@
 using Aardvark.Base;
+using System;
 using Xunit;
 
 namespace Aardvark.Embree.Tests;
@@ -422,5 +423,53 @@ public class InterpolationTests
         Assert.InRange(result.X, 4.0f - 0.001f, 4.0f + 0.001f);
         Assert.InRange(result.Y, 5.0f - 0.001f, 5.0f + 0.001f);
         Assert.InRange(result.Z, 6.0f - 0.001f, 6.0f + 0.001f);
+    }
+
+    /// <summary>
+    /// rtcInterpolateN writes N lanes in SOA layout (value k of lane i at k * N + i);
+    /// each lane must equal the scalar rtcInterpolate result for the same primitive and u/v.
+    /// </summary>
+    [Fact]
+    public unsafe void InterpolateN_FourLanesOnTwoTriangles_MatchesScalarInterpolate()
+    {
+        using var device = new Device();
+        var vertices = new[] { new V3f(0, 0, 0), new V3f(4, 1, 2), new V3f(1, 5, -3), new V3f(7, 6, 8) };
+        var indices = new[] { 0, 1, 2, 1, 3, 2 };
+        using var geometry = new TriangleGeometry(device, vertices, indices, RTCBuildQuality.High);
+
+        const int N = 4;
+        const int valueCount = 3;
+        var valid = stackalloc int[N] { -1, -1, -1, -1 };
+        var primIDs = stackalloc uint[N] { 0, 1, 1, 0 };
+        var u = stackalloc float[N] { 0.1f, 0.6f, 0.25f, 0.7f };
+        var v = stackalloc float[N] { 0.2f, 0.3f, 0.5f, 0.05f };
+        var P = stackalloc float[valueCount * N];
+        var dPdu = stackalloc float[valueCount * N];
+        var dPdv = stackalloc float[valueCount * N];
+        var args = new RTCInterpolateNArguments
+        {
+            geometry = geometry.Handle, valid = (IntPtr)valid, primIDs = (IntPtr)primIDs, u = (IntPtr)u, v = (IntPtr)v, N = N,
+            bufferType = RTCBufferType.Vertex, bufferSlot = 0, P = (IntPtr)P, dPdu = (IntPtr)dPdu, dPdv = (IntPtr)dPdv,
+            valueCount = valueCount,
+        };
+        EmbreeAPI.rtcInterpolateN(ref args);
+
+        // Scalar outputs are padded to 16 bytes, as the manual requires.
+        var scalarP = stackalloc float[4];
+        var scalarDu = stackalloc float[4];
+        var scalarDv = stackalloc float[4];
+        for (int lane = 0; lane < N; lane++)
+        {
+            EmbreeAPI.rtcInterpolate(geometry.Handle, primIDs[lane], u[lane], v[lane], RTCBufferType.Vertex, 0,
+                (IntPtr)scalarP, (IntPtr)scalarDu, (IntPtr)scalarDv, valueCount);
+            for (int k = 0; k < valueCount; k++)
+            {
+                Assert.Equal(scalarP[k], P[k * N + lane], 5);
+                Assert.Equal(scalarDu[k], dPdu[k * N + lane], 5);
+                Assert.Equal(scalarDv[k], dPdv[k * N + lane], 5);
+            }
+        }
+        Assert.NotEqual(P[0], P[1]);
+        Assert.False(device.CheckError("rtcInterpolateN"));
     }
 }

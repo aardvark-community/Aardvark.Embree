@@ -357,8 +357,8 @@ public partial class EmbreeAPI
 		}
 
     /// <summary>
-		/// Returns the interpolated vertex data for N values.
+		/// Interpolates vertex data at N u/v locations; outputs are in SOA layout.
 		/// </summary>
     [DllImport("embree4")]
-		public static extern void rtcInterpolateN(IntPtr geometry, IntPtr valid, IntPtr primIDs, IntPtr u, IntPtr v, uint N, RTCBufferType bufferType, uint bufferSlot, IntPtr P, IntPtr dPdu, IntPtr dPdv, uint valueCount);
+		public static extern void rtcInterpolateN(ref RTCInterpolateNArguments args);
 }
