@@ -166,16 +166,20 @@ public partial class EmbreeAPI
 		public static extern void rtcSetGeometryOccludedFunction(IntPtr geometry, IntPtr occluded);
 
     /// <summary>
-		/// Invokes the intersection filter from the intersection callback function (Embree 4).
+		/// Invokes the geometry's intersection filter from a user geometry intersect callback.
 		/// </summary>
+		/// <param name="args">The pointer the intersect callback received, not a copy of its target.</param>
+		/// <param name="filterArgs">The candidate hit to filter.</param>
     [DllImport("embree4")]
-		public static extern void rtcInvokeIntersectFilterFromGeometry(ref RTCIntersectFunctionNArguments args, ref RTCFilterFunctionNArguments filterArgs);
+		public static unsafe extern void rtcInvokeIntersectFilterFromGeometry(RTCIntersectFunctionNArguments* args, RTCFilterFunctionNArguments* filterArgs);
 
     /// <summary>
-		/// Invokes the occlusion filter from the occlusion callback function (Embree 4).
+		/// Invokes the geometry's occlusion filter from a user geometry occluded callback.
 		/// </summary>
+		/// <param name="args">The pointer the occluded callback received, not a copy of its target.</param>
+		/// <param name="filterArgs">The candidate hit to filter.</param>
     [DllImport("embree4")]
-		public static extern void rtcInvokeOccludedFilterFromGeometry(ref RTCOccludedFunctionNArguments args, ref RTCFilterFunctionNArguments filterArgs);
+		public static unsafe extern void rtcInvokeOccludedFilterFromGeometry(RTCOccludedFunctionNArguments* args, RTCFilterFunctionNArguments* filterArgs);
 
 
     /// <summary>
