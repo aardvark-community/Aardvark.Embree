@@ -100,7 +100,7 @@ public unsafe class FilterInvokeFromGeometryTests
         using var scene = new Scene(device, RTCBuildQuality.High, false);
         var geometryId = scene.AttachGeometry(geometry);
         scene.Commit();
-        Assert.False(device.CheckError("user geometry with geometry filters"));
+        device.CheckError("user geometry with geometry filters");
 
         var rayHit = new RayHit();
         var hitFound = scene.Intersect(origin, direction, ref rayHit);
@@ -108,7 +108,7 @@ public unsafe class FilterInvokeFromGeometryTests
         GC.KeepAlive(intersectFilter);
         GC.KeepAlive(occludedFilter);
 
-        Assert.False(device.CheckError("filter invocation from user geometry"));
+        device.CheckError("filter invocation from user geometry");
         Assert.Equal(1, intersectCalls);
         Assert.Equal(1, occludedCalls);
         Assert.Equal(1f, intersectFilterT);

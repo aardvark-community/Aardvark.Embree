@@ -59,14 +59,12 @@ public class DeviceTests
         Assert.True(supported || !supported);
     }
 
-    [Fact(DisplayName = "Device CheckError returns false when no error")]
-    public void DeviceCheckError_NoError_ReturnsFalse()
+    [Fact(DisplayName = "Device CheckError does not throw when no error is pending")]
+    public void DeviceCheckError_NoError_DoesNotThrow()
     {
         using var device = new Device();
 
-        var hasError = device.CheckError("test operation");
-
-        Assert.False(hasError);
+        device.CheckError("test operation");
     }
 
     [Fact(DisplayName = "Device Dispose sets handle to zero")]

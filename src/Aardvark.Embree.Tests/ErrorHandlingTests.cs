@@ -146,9 +146,35 @@ public class ErrorHandlingTests
         var indices = new int[] { 0, 1, 2 };
 
         using var geometry = new TriangleGeometry(device, vertices, indices, quality);
-        var hasError = device.CheckError("test operation");
+        device.CheckError("test operation");
+    }
 
-        Assert.False(hasError);
+    [Fact(DisplayName = "Device CheckError throws InvalidOperationException for an Embree invalid operation")]
+    public void DeviceCheckError_InvalidOperation_Throws()
+    {
+        using var device = new Device();
+        using var buffer = EmbreeBuffer.Create(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) });
+        using var geometry = new EmbreeGeometry(device, RTCGeometryType.Triangle);
+
+        EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, buffer.Handle, 2, 12, 2);
+        var error = Assert.Throws<InvalidOperationException>(() => device.CheckError("misaligned vertex offset"));
+
+        Assert.Contains("misaligned vertex offset", error.Message);
+        Assert.Contains("4 bytes aligned", error.Message);
+        device.CheckError("error state is cleared after reporting");
+    }
+
+    [Fact(DisplayName = "Device CheckError throws ArgumentException for an Embree invalid argument")]
+    public void DeviceCheckError_InvalidArgument_Throws()
+    {
+        using var device = new Device();
+        using var buffer = EmbreeBuffer.Create(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) });
+        using var geometry = new EmbreeGeometry(device, RTCGeometryType.Triangle);
+
+        EmbreeAPI.rtcSetGeometryBuffer(geometry.Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, buffer.Handle, 48, 12, 3);
+        var error = Assert.Throws<ArgumentException>(() => device.CheckError("offset past the buffer"));
+
+        Assert.Contains("offset", error.Message);
     }
 
     [Fact(DisplayName = "Device creation with negative thread count throws")]

@@ -66,7 +66,7 @@ public unsafe class NativeWriteBoundaryTests
         rayhit->hit.geomID = rayhit->hit.instID_0 = rayhit->hit.instPrimID_0 = uint.MaxValue;
         var args = new RTCIntersectArguments { feature_mask = uint.MaxValue, context = (IntPtr)context };
         EmbreeAPI.rtcIntersect1(scene.Handle, rayhit, &args);
-        Assert.False(device.CheckError("guarded scalar intersection"));
+        device.CheckError("guarded scalar intersection");
         buffer.AssertGuards();
         contextBuffer.AssertGuards();
         Assert.NotEqual(uint.MaxValue, rayhit->hit.geomID);
@@ -106,7 +106,7 @@ public unsafe class NativeWriteBoundaryTests
         if (width == 4) EmbreeAPI.rtcIntersect4(valid, scene.Handle, (RTCRayHit4*)buffer.Pointer, &args);
         else if (width == 8) EmbreeAPI.rtcIntersect8(valid, scene.Handle, (RTCRayHit8*)buffer.Pointer, &args);
         else EmbreeAPI.rtcIntersect16(valid, scene.Handle, (RTCRayHit16*)buffer.Pointer, &args);
-        Assert.False(device.CheckError("guarded packet intersection"));
+        device.CheckError("guarded packet intersection");
         buffer.AssertGuards();
         validBuffer.AssertGuards();
         for (int i = 0; i < width; i++)
@@ -143,7 +143,7 @@ public unsafe class NativeWriteBoundaryTests
         GC.KeepAlive(callback);
         queryBuffer.AssertGuards();
         contextBuffer.AssertGuards();
-        Assert.False(device.CheckError("guarded point query"));
+        device.CheckError("guarded point query");
         Assert.True(calls > 0);
         Assert.Equal(0u, observedStack);
         Assert.Equal(shrinkRadius, changed);
@@ -168,7 +168,7 @@ public unsafe class NativeWriteBoundaryTests
         Assert.Equal(callbackResult, Collision.PointQuery(scene, new V3f(0.25f, 0.25f, 1), 100, callback, IntPtr.Zero));
         var points = new[] { new V3f(0.25f, 0.25f, 1), new V3f(0.5f, 0.25f, 1), new V3f(0.25f, 0.5f, 1), new V3f(0.1f, 0.1f, 1) };
         Assert.Equal(callbackResult, Collision.PointQuery4(scene, points, packetRadii, callback, new IntPtr[4]));
-        Assert.False(device.CheckError("point query return value"));
+        device.CheckError("point query return value");
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public unsafe class NativeWriteBoundaryTests
             Marshal.GetFunctionPointerForDelegate(callback), users);
         GC.KeepAlive(callback);
         queryBuffer.AssertGuards(); contextBuffer.AssertGuards(); validBuffer.AssertGuards(); userBuffer.AssertGuards();
-        Assert.False(device.CheckError("guarded point-query packet"));
+        device.CheckError("guarded point-query packet");
         Assert.True(changed);
         Assert.All(seen, value => Assert.True(value));
         for (int i = 0; i < 4; i++) Assert.Equal(0.5f, query->radius[i]);
@@ -258,7 +258,7 @@ public unsafe class NativeWriteBoundaryTests
         Assert.Equal(instanceId, observedInstance);
         Assert.Equal(useArray ? 1u : 0u, observedPrimitive);
         Assert.Equal(0u, context->instStackSize);
-        Assert.False(device.CheckError("guarded instanced point query"));
+        device.CheckError("guarded instanced point query");
     }
 
     private static RTCQuaternionDecomposition* AlignedDecomposition(byte* buffer) =>
@@ -274,7 +274,7 @@ public unsafe class NativeWriteBoundaryTests
         var misaligned = (RTCQuaternionDecomposition*)((byte*)AlignedDecomposition(buffer) + 4);
         var handle = instance.Handle;
         Assert.Throws<InvalidOperationException>(() => EmbreeAPI.rtcSetGeometryTransformQuaternion(handle, 0, misaligned));
-        Assert.False(device.CheckError("rejected misaligned quaternion decomposition"));
+        device.CheckError("rejected misaligned quaternion decomposition");
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public unsafe class NativeWriteBoundaryTests
         var hit = new RayHit();
         Assert.True(scene.Intersect(new V3f(2.25f, 0.25f, 1), new V3f(0, 0, -1), ref hit));
         Assert.Equal(1f, hit.T, 5);
-        Assert.False(device.CheckError("quaternion pointer ABI"));
+        device.CheckError("quaternion pointer ABI");
     }
 
     [Fact]

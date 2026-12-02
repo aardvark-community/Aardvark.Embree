@@ -403,16 +403,17 @@ public partial class Scene : IDisposable
     /// Gets the axis-aligned bounding box of all geometries in the scene.
     /// </summary>
     /// <remarks>
-    /// The bounds are computed by Embree and encompass all attached geometries.
-    /// Call after <see cref="Commit"/> to get accurate bounds.
+    /// The bounds are computed by Embree and encompass all attached geometries. An empty scene has invalid bounds.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown if the scene has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">The scene is not committed.</exception>
     public Box3f Bounds
     {
         get
         {
             ThrowIfDisposed();
             EmbreeAPI.rtcGetSceneBounds(Handle, out var bounds);
+            m_device.CheckError("Scene.Bounds (rtcGetSceneBounds)");
             return new Box3f(bounds.lower, bounds.upper);
         }
     }

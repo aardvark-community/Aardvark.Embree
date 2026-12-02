@@ -136,47 +136,42 @@ public class InstanceArrayTests
     }
 
     [Theory]
-    [InlineData(RTCBuildQuality.Low)]
-    [InlineData(RTCBuildQuality.Medium)]
-    [InlineData(RTCBuildQuality.High)]
-    public void InstanceArray_SetIndexBuffer(RTCBuildQuality quality)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstanceArray_IndexBuffer_MapsElementsToScenes(bool useSpan)
     {
         using var device = new Device();
+        var indices = new[] { 0, 1, 2 };
+        using var small = new TriangleGeometry(device, new[] { new V3f(0, 0, 0), new V3f(0.5f, 0, 0), new V3f(0, 0.5f, 0) }, indices, RTCBuildQuality.High);
+        using var large = new TriangleGeometry(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) }, indices, RTCBuildQuality.High);
+        using var smallScene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        smallScene.AttachGeometry(small);
+        smallScene.Commit();
+        using var largeScene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        largeScene.AttachGeometry(large);
+        largeScene.Commit();
 
-        // Create two different scenes
-        var vertices1 = new V3f[]
-        {
-            new V3f(0, 0, 0),
-            new V3f(0.5f, 0, 0),
-            new V3f(0, 0.5f, 0)
-        };
-        var indices1 = new int[] { 0, 1, 2 };
-
-        using var geom1 = new TriangleGeometry(device, vertices1, indices1, quality);
-        using var scene1 = new Scene(device, quality, dynamic: false);
-        scene1.AttachGeometry(geom1);
-        scene1.Commit();
-
-        var vertices2 = new V3f[]
-        {
-            new V3f(0, 0, 0),
-            new V3f(1, 0, 0),
-            new V3f(0, 1, 0)
-        };
-        var indices2 = new int[] { 0, 1, 2 };
-
-        using var geom2 = new TriangleGeometry(device, vertices2, indices2, quality);
-        using var scene2 = new Scene(device, quality, dynamic: false);
-        scene2.AttachGeometry(geom2);
-        scene2.Commit();
-
-        using var instanceArray = new InstanceArray(device, new[] { scene1, scene2 }, 4, quality);
-
-        // Map instances to scenes: 0->scene1, 1->scene2, 2->scene1, 3->scene2
+        using var array = new InstanceArray(device, new[] { smallScene, largeScene }, 4);
+        array.SetTransformBuffer(new[] { Affine3f.Identity, Affine3f.Translation(2, 0, 0), Affine3f.Translation(4, 0, 0), Affine3f.Translation(6, 0, 0) });
         var sceneIndices = new uint[] { 0, 1, 0, 1 };
-        instanceArray.SetIndexBuffer(sceneIndices);
+        if (useSpan)
+            array.SetIndexBuffer(sceneIndices.AsSpan());
+        else
+            array.SetIndexBuffer(sceneIndices);
+        array.Commit();
+        using var scene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        scene.AttachGeometry(array);
+        scene.Commit();
 
-        Assert.NotEqual(IntPtr.Zero, instanceArray.Handle);
+        // (0.6, 0.2) lies inside the large triangle only, so only elements mapped to the large scene are hit.
+        for (uint element = 0; element < 4; element++)
+        {
+            var hit = new RayHit();
+            var hitLarge = scene.Intersect(new V3f(2 * element + 0.6f, 0.2f, 1), new V3f(0, 0, -1), ref hit);
+            Assert.Equal(sceneIndices[element] == 1, hitLarge);
+            if (hitLarge)
+                Assert.Equal(element, hit.InstancePrimitiveId);
+        }
     }
 
     [Theory]
@@ -702,41 +697,6 @@ public class InstanceArrayTests
         };
 
         instanceArray.SetTransformBuffer(transforms);
-        instanceArray.Commit();
-    }
-
-    [Theory]
-    [InlineData(RTCBuildQuality.Low)]
-    [InlineData(RTCBuildQuality.Medium)]
-    [InlineData(RTCBuildQuality.High)]
-    public void InstanceArray_SetIndexBuffer_WithSpan(RTCBuildQuality quality)
-    {
-        using var device = new Device();
-
-        var vertices = new V3f[]
-        {
-            new V3f(0, 0, 0),
-            new V3f(1, 0, 0),
-            new V3f(0, 1, 0)
-        };
-        var indices = new int[] { 0, 1, 2 };
-
-        using var geom1 = new TriangleGeometry(device, vertices, indices, quality);
-        using var scene1 = new Scene(device, quality, dynamic: false);
-        scene1.AttachGeometry(geom1);
-        scene1.Commit();
-
-        using var geom2 = new TriangleGeometry(device, vertices, indices, quality);
-        using var scene2 = new Scene(device, quality, dynamic: false);
-        scene2.AttachGeometry(geom2);
-        scene2.Commit();
-
-        using var instanceArray = new InstanceArray(device, new[] { scene1, scene2 }, 4, quality);
-
-        // Use span for zero-copy
-        Span<uint> sceneIndices = stackalloc uint[] { 0, 1, 0, 1 };
-
-        instanceArray.SetIndexBuffer(sceneIndices);
         instanceArray.Commit();
     }
 

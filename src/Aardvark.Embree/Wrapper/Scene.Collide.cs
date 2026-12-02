@@ -89,12 +89,9 @@ public partial class Scene
         if (unsupported != null)
             throw new NotSupportedException($"Scene.Collide supports only user geometry (Embree rtcCollide); found {unsupported.Type} ({unsupported.GetType().Name}).");
 
-        // rtcCollide crashes on a second scene that is uncommitted or has no primitives; rtcGetSceneBounds reports the former.
-        var bounds = Bounds;
-        ThrowOnEmbreeError(m_device, "rtcGetSceneBounds");
-        var otherBounds = otherScene.Bounds;
-        ThrowOnEmbreeError(otherScene.m_device, "rtcGetSceneBounds");
-        if (bounds.IsInvalid || otherBounds.IsInvalid)
+        // rtcCollide crashes on a second scene that is uncommitted or has no primitives.
+        // Bounds throws for an uncommitted scene; empty scenes have invalid bounds.
+        if (Bounds.IsInvalid || otherScene.Bounds.IsInvalid)
             return;
 
         var gate = new object();
@@ -121,13 +118,6 @@ public partial class Scene
 
         if (callbackException != null)
             ExceptionDispatchInfo.Capture(callbackException).Throw();
-        ThrowOnEmbreeError(m_device, "rtcCollide");
-    }
-
-    private static void ThrowOnEmbreeError(Device device, string call)
-    {
-        var error = EmbreeAPI.rtcGetDeviceError(device.Handle);
-        if (error != RTCDeviceError.None)
-            throw new InvalidOperationException($"[Embree] {error}: {call} - {Marshal.PtrToStringAnsi(EmbreeAPI.rtcGetDeviceLastErrorMessage(device.Handle))}");
+        m_device.CheckError("rtcCollide");
     }
 }

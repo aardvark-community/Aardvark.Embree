@@ -107,59 +107,38 @@ public class Device : IDisposable
     }
 
     /// <summary>
-    /// Checks for Embree device errors and reports them.
+    /// Reads and clears the pending Embree error of the calling thread and throws if there is one.
     /// </summary>
-    /// <param name="msg">Context message to include in error report.</param>
-    /// <returns>True if an error was detected, false otherwise.</returns>
+    /// <param name="msg">Context message to include in the exception message.</param>
     /// <remarks>
-    /// <para>
-    /// This method queries the Embree device for error state. Critical system errors (OutOfMemory, UnsupportedCPU,
-    /// Unknown) throw exceptions immediately. Other errors (InvalidOperation, InvalidArgument, Cancelled) are logged
-    /// as warnings to allow graceful degradation.
-    /// </para>
-    /// <para>
-    /// Call this method after operations that may fail (geometry attachment, scene commit, etc.) to detect
-    /// and report errors immediately.
-    /// </para>
+    /// Call this after native calls that may fail. Embree records the first error per thread until it is read,
+    /// so an error not checked here is reported by the next check on the same thread.
     /// </remarks>
-    /// <exception cref="ObjectDisposedException">Thrown if the device has been disposed.</exception>
-    /// <exception cref="OutOfMemoryException">Thrown if Embree reports out of memory error.</exception>
-    /// <exception cref="NotSupportedException">Thrown if CPU does not support required instruction sets.</exception>
-    /// <exception cref="InvalidOperationException">Thrown for unknown Embree errors.</exception>
-    public bool CheckError(string msg)
+    /// <exception cref="ObjectDisposedException">The device has been disposed.</exception>
+    /// <exception cref="ArgumentException">Embree reported <see cref="RTCDeviceError.InvalidArgument"/>.</exception>
+    /// <exception cref="InvalidOperationException">Embree reported <see cref="RTCDeviceError.InvalidOperation"/> or an unknown error.</exception>
+    /// <exception cref="OutOfMemoryException">Embree reported <see cref="RTCDeviceError.OutOfMemory"/>.</exception>
+    /// <exception cref="NotSupportedException">Embree reported <see cref="RTCDeviceError.UnsupportedCPU"/>.</exception>
+    /// <exception cref="OperationCanceledException">Embree reported <see cref="RTCDeviceError.Cancelled"/>.</exception>
+    public void CheckError(string msg)
     {
         ThrowIfDisposed();
         var err = EmbreeAPI.rtcGetDeviceError(Handle);
-        if (err != RTCDeviceError.None)
+        if (err == RTCDeviceError.None)
+            return;
+
+        var detailPtr = EmbreeAPI.rtcGetDeviceLastErrorMessage(Handle);
+        var detail = detailPtr != IntPtr.Zero ? Marshal.PtrToStringAnsi(detailPtr) : null;
+        var errorMsg = string.IsNullOrEmpty(detail) ? $"[Embree] {err}: {msg}" : $"[Embree] {err}: {msg} - {detail}";
+
+        throw err switch
         {
-            // Get detailed error message if available (Embree 4.3.3+)
-            var detailPtr = EmbreeAPI.rtcGetDeviceLastErrorMessage(Handle);
-            var detail = detailPtr != IntPtr.Zero ? Marshal.PtrToStringAnsi(detailPtr) : null;
-
-            var errorMsg = !string.IsNullOrEmpty(detail)
-                ? $"[Embree] {err}: {msg} - {detail}"
-                : $"[Embree] {err}: {msg}";
-
-            // Only throw for truly critical system errors that cannot be recovered from
-            switch (err)
-            {
-                case RTCDeviceError.OutOfMemory:
-                    throw new OutOfMemoryException(errorMsg);
-
-                case RTCDeviceError.UnsupportedCPU:
-                    throw new NotSupportedException(errorMsg + (!string.IsNullOrEmpty(detail) ? "" : " - CPU does not support required instruction sets (SSE2 minimum)"));
-
-                case RTCDeviceError.Unknown:
-                    throw new InvalidOperationException(errorMsg + (!string.IsNullOrEmpty(detail) ? "" : " - Unknown Embree error occurred"));
-
-                // Other errors (InvalidOperation, InvalidArgument, Cancelled) are logged as warnings
-                // These may indicate programming errors but can potentially be recovered from
-                default:
-                    Report.Warn(errorMsg);
-                    return true;
-            }
-        }
-        return false;
+            RTCDeviceError.InvalidArgument => new ArgumentException(errorMsg),
+            RTCDeviceError.OutOfMemory => new OutOfMemoryException(errorMsg),
+            RTCDeviceError.UnsupportedCPU => new NotSupportedException(errorMsg),
+            RTCDeviceError.Cancelled => new OperationCanceledException(errorMsg),
+            _ => new InvalidOperationException(errorMsg),
+        };
     }
 
     /// <summary>

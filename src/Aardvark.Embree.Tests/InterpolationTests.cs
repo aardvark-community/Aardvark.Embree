@@ -470,6 +470,6 @@ public class InterpolationTests
             }
         }
         Assert.NotEqual(P[0], P[1]);
-        Assert.False(device.CheckError("rtcInterpolateN"));
+        device.CheckError("rtcInterpolateN");
     }
 }

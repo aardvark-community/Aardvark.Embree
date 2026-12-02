@@ -295,17 +295,14 @@ public class AdvancedFeaturesExample : ExampleBase
         Print("Robust error handling prevents crashes and debugging nightmares.");
         Print("");
 
-        // Embree sets error state on failures; CheckError() retrieves and clears it
+        // Embree sets error state on failures; CheckError() reads it, clears it and throws
         Print("1. Device error checking:");
-        Print("   Always check device errors after Embree API calls");
+        Print("   Check device errors after direct Embree API calls");
         try
         {
             using var device = new Device();
-            bool hasError = device.CheckError("Device initialization");
-            if (!hasError)
-            {
-                Print("   [OK] No errors - device initialized successfully");
-            }
+            device.CheckError("Device initialization");
+            Print("   [OK] No errors - device initialized successfully");
         }
         catch (Exception ex)
         {
