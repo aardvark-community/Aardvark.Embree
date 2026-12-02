@@ -35,10 +35,14 @@ public class EmbreeGeometry : IDisposable
         private set => m_handle = value;
     }
 
+    /// <summary>Native Embree geometry type</summary>
+    public RTCGeometryType Type { get; }
+
     /// <summary>Creates geometry with specified type</summary>
     public EmbreeGeometry(Device device, RTCGeometryType type)
     {
         m_device = device;
+        Type = type;
         Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
         device.CheckError("EmbreeGeometry.rtcNewGeometry");
     }
@@ -47,6 +51,7 @@ public class EmbreeGeometry : IDisposable
     public EmbreeGeometry(Device device, RTCGeometryType type, RTCBuildQuality quality)
     {
         m_device = device;
+        Type = type;
         Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
         device.CheckError("EmbreeGeometry.rtcNewGeometry");
         EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);

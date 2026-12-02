@@ -171,7 +171,7 @@ public static class Collision
 
     /// <summary>
     /// Performs collision detection between two scenes.
-    /// Returns all pairs of overlapping primitives.
+    /// Returns the candidate primitive pairs reported by Embree; see Scene.Collide for requirements and semantics.
     /// This is a convenience wrapper - Scene.Collide() provides the same functionality.
     /// </summary>
     /// <param name="scene0">First scene</param>
@@ -193,7 +193,7 @@ public static class Collision
     /// </summary>
     /// <param name="scene0">First scene</param>
     /// <param name="scene1">Second scene</param>
-    /// <param name="callback">Callback invoked for each collision pair</param>
+    /// <param name="callback">Callback invoked for each candidate pair (serialized)</param>
     public static void DetectCollisions(Scene scene0, Scene scene1, Action<Scene.CollisionResult> callback)
     {
         if (scene0 == null)
@@ -214,12 +214,12 @@ public static class Collision
 public static class CollisionExtensions
 {
     /// <summary>
-    /// Checks if two scenes have any overlapping primitives.
-    /// This is more efficient than getting all collisions if you only need to know if there's any collision.
+    /// Checks whether Embree reports any candidate primitive pair between two user-geometry scenes.
+    /// Runs the full traversal; it does not stop at the first pair.
     /// </summary>
     /// <param name="scene">The first scene</param>
     /// <param name="otherScene">The second scene</param>
-    /// <returns>True if any primitives overlap</returns>
+    /// <returns>True if at least one candidate pair was reported</returns>
     public static bool HasCollision(this Scene scene, Scene otherScene)
     {
         if (scene == null)
@@ -233,11 +233,11 @@ public static class CollisionExtensions
     }
 
     /// <summary>
-    /// Counts the number of colliding primitive pairs between two scenes.
+    /// Counts the candidate primitive pairs between two user-geometry scenes.
     /// </summary>
     /// <param name="scene">The first scene</param>
     /// <param name="otherScene">The second scene</param>
-    /// <returns>Number of overlapping primitive pairs</returns>
+    /// <returns>Number of candidate pairs</returns>
     public static int CountCollisions(this Scene scene, Scene otherScene)
     {
         if (scene == null)

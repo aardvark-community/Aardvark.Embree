@@ -349,4 +349,38 @@ public class CollisionTests
 
         Assert.Contains("scene not committed", error.Message);
     }
+
+    [Fact]
+    public void Collide_UncommittedOtherScene_ThrowsEmbreeError()
+    {
+        using var device = new Device();
+        using var g0 = CreateBoxes(device, Cube(0), Cube(2));
+        using var g1 = CreateBoxes(device, Cube(0), Cube(2));
+        using var committed = CreateScene(device, g0);
+        using var uncommitted = new Scene(device, RTCBuildQuality.Medium, dynamic: false);
+        uncommitted.AttachGeometry(g1);
+
+        var error = Assert.Throws<InvalidOperationException>(() => committed.Collide(uncommitted));
+
+        Assert.Contains("scene not committed", error.Message);
+    }
+
+    [Fact]
+    public unsafe void Collide_UserTypeGeometryWithoutWrapper_ReportsPair()
+    {
+        using var device = new Device();
+        using var raw = new EmbreeGeometry(device, RTCGeometryType.User);
+        RTCBoundsFunction bounds = args => *args->bounds_o = new RTCBounds { lower = new V3f(0, 0, 0), upper = new V3f(1, 1, 1) };
+        EmbreeAPI.rtcSetGeometryUserPrimitiveCount(raw.Handle, 1);
+        EmbreeAPI.rtcSetGeometryBoundsFunction(raw.Handle, System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(bounds), IntPtr.Zero);
+        raw.Commit();
+        using var boxes = CreateBoxes(device, Cube(0));
+        using var rawScene = CreateScene(device, raw);
+        using var boxScene = CreateScene(device, boxes);
+
+        var collisions = rawScene.Collide(boxScene);
+
+        Assert.Equal(new[] { (0u, 0u, 0u, 0u) }, Pairs(collisions));
+        GC.KeepAlive(bounds);
+    }
 }

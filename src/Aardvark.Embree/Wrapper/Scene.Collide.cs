@@ -40,8 +40,8 @@ public partial class Scene
     /// <param name="otherScene">The other scene to test collision against</param>
     /// <returns>Candidate pairs; ID 0 refers to this scene, ID 1 to <paramref name="otherScene"/>.</returns>
     /// <remarks>See <see cref="Collide(Scene, Action{CollisionResult})"/> for requirements and pair semantics.</remarks>
-    /// <exception cref="NotSupportedException">A scene contains geometry other than <see cref="UserGeometry"/>.</exception>
-    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. this scene is not committed.</exception>
+    /// <exception cref="NotSupportedException">A scene contains geometry whose type is not <see cref="RTCGeometryType.User"/>.</exception>
+    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. a scene is not committed.</exception>
     public List<CollisionResult> Collide(Scene otherScene)
     {
         var results = new List<CollisionResult>();
@@ -56,7 +56,7 @@ public partial class Scene
     /// <param name="callback">Callback invoked for each candidate pair; ID 0 refers to this scene, ID 1 to <paramref name="otherScene"/>.</param>
     /// <remarks>
     /// <para>
-    /// Both scenes must be committed and contain only <see cref="UserGeometry"/>; Embree supports no other geometry type here.
+    /// Both scenes must be committed and contain only user geometry (<see cref="RTCGeometryType.User"/>, e.g. <see cref="UserGeometry"/>); Embree supports no other geometry type here.
     /// A scene without enabled primitives yields no pairs.
     /// </para>
     /// <para>
@@ -70,13 +70,13 @@ public partial class Scene
     /// a primitive with itself.
     /// </para>
     /// <para>
-    /// Embree traverses on its worker threads, so the callback runs on those threads. Invocations are serialized: the callback
+    /// Embree traverses on its worker threads, so the callback runs on those threads. Invocations within one call are serialized: the callback
     /// never runs concurrently with itself. If the callback throws, no further invocations happen and the first exception is
     /// rethrown after the traversal.
     /// </para>
     /// </remarks>
-    /// <exception cref="NotSupportedException">A scene contains geometry other than <see cref="UserGeometry"/>.</exception>
-    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. this scene is not committed.</exception>
+    /// <exception cref="NotSupportedException">A scene contains geometry whose type is not <see cref="RTCGeometryType.User"/>.</exception>
+    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. a scene is not committed.</exception>
     public unsafe void Collide(Scene otherScene, Action<CollisionResult> callback)
     {
         ThrowIfDisposed();
@@ -85,12 +85,16 @@ public partial class Scene
         if (callback == null)
             throw new ArgumentNullException(nameof(callback));
 
-        var unsupported = m_geometries.Values.Concat(otherScene.m_geometries.Values).FirstOrDefault(g => g is not UserGeometry);
+        var unsupported = m_geometries.Values.Concat(otherScene.m_geometries.Values).FirstOrDefault(g => g.Type != RTCGeometryType.User);
         if (unsupported != null)
-            throw new NotSupportedException($"Scene.Collide supports only UserGeometry (Embree rtcCollide); found {unsupported.GetType().Name}.");
+            throw new NotSupportedException($"Scene.Collide supports only user geometry (Embree rtcCollide); found {unsupported.Type} ({unsupported.GetType().Name}).");
 
-        // Embree crashes when the second scene has no primitives and reports "scene not committed" for an empty first scene.
-        if (Bounds.IsInvalid || otherScene.Bounds.IsInvalid)
+        // rtcCollide crashes on a second scene that is uncommitted or has no primitives; rtcGetSceneBounds reports the former.
+        var bounds = Bounds;
+        ThrowOnEmbreeError(m_device, "rtcGetSceneBounds");
+        var otherBounds = otherScene.Bounds;
+        ThrowOnEmbreeError(otherScene.m_device, "rtcGetSceneBounds");
+        if (bounds.IsInvalid || otherBounds.IsInvalid)
             return;
 
         var gate = new object();
@@ -115,10 +119,15 @@ public partial class Scene
         EmbreeAPI.rtcCollide(Handle, otherScene.Handle, Marshal.GetFunctionPointerForDelegate(collide), IntPtr.Zero);
         GC.KeepAlive(collide);
 
-        var error = EmbreeAPI.rtcGetDeviceError(m_device.Handle);
         if (callbackException != null)
             ExceptionDispatchInfo.Capture(callbackException).Throw();
+        ThrowOnEmbreeError(m_device, "rtcCollide");
+    }
+
+    private static void ThrowOnEmbreeError(Device device, string call)
+    {
+        var error = EmbreeAPI.rtcGetDeviceError(device.Handle);
         if (error != RTCDeviceError.None)
-            throw new InvalidOperationException($"[Embree] {error}: rtcCollide - {Marshal.PtrToStringAnsi(EmbreeAPI.rtcGetDeviceLastErrorMessage(m_device.Handle))}");
+            throw new InvalidOperationException($"[Embree] {error}: {call} - {Marshal.PtrToStringAnsi(EmbreeAPI.rtcGetDeviceLastErrorMessage(device.Handle))}");
     }
 }
