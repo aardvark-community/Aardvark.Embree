@@ -935,8 +935,7 @@ public class CollisionDetectionTests
     {
         using var device = new Device();
 
-        // NOTE: rtcCollide only works with UserGeometry, not triangle/quad geometries
-        // This is an Embree 4.4 API limitation documented in the official docs
+        // rtcCollide supports only user geometry (Embree manual, rtcCollide).
 
         // Bounds function for first geometry: box at (0,0,0) to (2,2,2)
         RTCBoundsFunction bounds1 = (RTCBoundsFunctionArguments* args) =>

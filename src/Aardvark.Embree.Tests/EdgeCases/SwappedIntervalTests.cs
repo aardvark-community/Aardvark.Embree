@@ -58,33 +58,6 @@ public class SwappedIntervalTests
     }
 
     /// <summary>
-    /// Tests edge case: tnear equals tfar (zero-length interval).
-    /// Per Embree docs: "The implementation makes no guarantees that primitives whose hit distance
-    /// is exactly at (or very close to) tnear or tfar are hit or missed."
-    /// In practice, Embree 4.4.0 returns a hit when t exactly equals tnear==tfar.
-    /// </summary>
-    [Fact(DisplayName = "Ray with tnear == tfar returns hit when intersection is exactly at that t value (observed behavior)", Skip = "Embree behavior varies by platform/configuration")]
-    public void ZeroLengthInterval_ReturnsHitWhenExactMatch()
-    {
-        using var device = new Device();
-        using var scene = CreateSimpleTriangleScene(device);
-
-        var origin = new V3f(0.5f, 0.5f, -5.0f);
-        var direction = new V3f(0.0f, 0.0f, 1.0f);
-        var hit = new RayHit();
-
-        // Zero-length interval at t=5 (where actual hit occurs)
-        float tnear = 5.0f;
-        float tfar = 5.0f;
-
-        bool hasHit = scene.Intersect(origin, direction, ref hit, tnear, tfar);
-
-        // Observed behavior in Embree 4.4.0 - not guaranteed by spec
-        Assert.True(hasHit);
-        Assert.Equal(5.0f, hit.T);
-    }
-
-    /// <summary>
     /// Tests comparison: normal interval vs swapped interval on same ray.
     /// </summary>
     [Fact(DisplayName = "Normal interval hits, swapped interval misses")]
