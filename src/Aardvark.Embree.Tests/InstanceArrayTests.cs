@@ -6,10 +6,6 @@ namespace Aardvark.Embree.Tests;
 
 /// <summary>
 /// Tests for InstanceArray geometry type.
-///
-/// FIXED (2025-12-23): RTCBufferType.Transform enum value was corrected (23 not 33).
-/// InstanceArray tests now pass successfully with the fixed enum value.
-/// All 21 InstanceArray tests verified passing.
 /// </summary>
 public class InstanceArrayTests
 {
