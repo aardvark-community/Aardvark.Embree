@@ -117,7 +117,7 @@ public enum RTCSceneFlags : uint
     Compact = 0x2,
     /// <summary>Use more robust but slower intersection algorithms (RTC_SCENE_FLAG_ROBUST)</summary>
     Robust = 0x4,
-    /// <summary>Enable context parameter in filter functions (RTC_SCENE_FLAG_CONTEXT_FILTER_FUNCTION)</summary>
+    /// <summary>Enable filter functions passed in RTCIntersectArguments/RTCOccludedArguments; required on every instanced scene too (RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS)</summary>
     ContextFilterFunction = 0x8,
 }
 
@@ -140,13 +140,13 @@ public enum RTCBuildQuality : uint
 /// Ray query flags that control ray traversal optimization strategy.
 /// </summary>
 /// <remarks>
-/// Use None (or Incoherent) for instance geometries and randomly distributed rays.
+/// None and Incoherent have the same native value (0).
 /// Use Coherent for primary rays or other rays with similar directions.
 /// </remarks>
 [Flags]
 public enum RTCRayQueryFlags : uint
 {
-    /// <summary>No special optimization, suitable for instance geometries (RTC_RAY_QUERY_FLAG_NONE)</summary>
+    /// <summary>No special optimization (RTC_RAY_QUERY_FLAG_NONE)</summary>
     None = 0,
     /// <summary>Optimize for incoherent (randomly distributed) rays (RTC_RAY_QUERY_FLAG_INCOHERENT)</summary>
     Incoherent = 0,

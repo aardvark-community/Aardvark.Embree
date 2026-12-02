@@ -46,13 +46,9 @@ Breaking changes:
 - `rtcSetGeometryPrimitiveCount` removed
 - Enum spelling corrections (Unknow→Unknown, InvaildOperation→InvalidOperation, etc.)
 - `RTCRayQueryFlags.None` and `Incoherent` both have native value zero
+- `GeometryInstance` removed; use `InstanceGeometry`
 
-New features:
-- Motion blur (time-varying geometry)
-- SIMD ray packets (Intersect4/8/16)
-- Span<T> constructors
-- 15 curve types, 3 point types, grid meshes
-- Native interpolation with derivatives
+Features added in 0.4.0 (motion blur, ray packets, curves, points, grids, subdivision surfaces, interpolation) are documented with tested examples in the [README](../README.md).
 
 ---
 
@@ -174,27 +170,7 @@ Find/Replace:
 
 ---
 
-### 4. Instance Geometry Flag Changes
-
-Instance geometries require `RTCRayQueryFlags.None` instead of `Incoherent`.
-
-```csharp
-// Embree 3.x
-scene.Intersect(ray, RTCRayQueryFlags.Incoherent);
-
-// Embree 4.x
-scene.Intersect(ray, RTCRayQueryFlags.None);
-```
-
-Using `Incoherent` with instances causes intersection failures.
-
-Flag usage:
-- `RTCRayQueryFlags.None`: Instance geometries, incoherent rays
-- `RTCRayQueryFlags.Coherent`: Primary/shadow rays (performance optimization)
-
----
-
-### 5. RTCIntersectArguments Structure Changes
+### 4. RTCIntersectArguments Structure Changes
 
 Query argument structures changed.
 
@@ -268,97 +244,6 @@ Advanced techniques for extreme precision needs:
 
 ---
 
-## New Features
-
-### Motion Blur
-
-```csharp
-// Define geometry at t=0 and t=1
-var verticesT0 = new V3f[] { /* positions at time 0 */ };
-var verticesT1 = new V3f[] { /* positions at time 1 */ };
-var indices = new int[] { 0, 1, 2 };
-
-// Create motion blur geometry
-using var geom = new MotionBlurGeometry(device,
-    new ReadOnlyMemory<V3f>(verticesT0),
-    new ReadOnlyMemory<V3f>(verticesT1),
-    new ReadOnlyMemory<int>(indices),
-    RTCBuildQuality.High);
-
-// Ray intersection at t=0.5 (geometry interpolated to midpoint)
-scene.Intersect(rayOrigin, rayDirection, ref hit, time: 0.5f);
-```
-
- Motion blur rendering, animated scenes, temporal anti-aliasing.
-
-### Span<T> Zero-Copy API
-
-```csharp
-// Stack-allocated vertices (no heap allocation)
-Span<V3f> vertices = stackalloc V3f[3]
-{
-    new V3f(0, 0, 0),
-    new V3f(1, 0, 0),
-    new V3f(0, 1, 0)
-};
-
-Span<int> indices = stackalloc int[3] { 0, 1, 2 };
-
-// Create geometry from spans (zero-copy)
-using var geometry = new TriangleGeometry(device, vertices, indices, RTCBuildQuality.High);
-```
-
- High-frequency geometry updates, real-time procedural generation.
-
-### Ray Packets (SIMD)
-
-```csharp
-// Batch 8 rays together
-var origins = new V3f[8] { /* 8 ray origins */ };
-var directions = new V3f[8] { /* 8 ray directions */ };
-
-// Process all 8 rays in single SIMD call (up to 6x faster)
-RayHit[] hits = scene.Intersect8(origins, directions);
-```
-
-Performance:
-- `Intersect4` (SSE): ~2-3x vs single ray
-- `Intersect8` (AVX2): ~4-6x
-- `Intersect16` (AVX-512): ~8-12x
-
-### Geometry Types
-
-15 curve types (Bezier, BSpline, Hermite, Catmull-Rom, Linear):
-```csharp
-var curveVertices = new CurveVertex[]
-{
-    new CurveVertex(new V3f(0, 0, 0), 0.1f),  // position + radius
-    new CurveVertex(new V3f(1, 1, 0), 0.15f)
-};
-using var curve = new RoundBezierCurveGeometry(device, curveVertices, indices, RTCBuildQuality.High);
-```
-
-3 point types (Sphere, Disc, OrientedDisc):
-```csharp
-var points = new Point[]
-{
-    new Point(new V3f(0, 0, 0), 0.5f)  // position + radius
-};
-using var spheres = new SpherePointGeometry(device, points, RTCBuildQuality.High);
-```
-
- ### Native Interpolation
-
-```csharp
-// Interpolate position at barycentric coordinates (u, v)
-var position = geometry.InterpolatePosition(primID, u, v);
-
-// Interpolate with partial derivatives (for normal mapping, etc.)
-geometry.InterpolateWithDerivatives(primID, u, v, out V3f pos, out V3f dPdu, out V3f dPdv);
-```
-
- ---
-
 ## Migration Checklist
 
 ### Step 1: Update Package Reference
@@ -392,43 +277,13 @@ Run Find/Replace across your solution:
 - [ ] `RTCBufferType.VertexAttirbute` → `RTCBufferType.VertexAttribute`
 - [ ] `RTCGeometryType.NormalOrientedHermiteCuve` → `RTCGeometryType.NormalOrientedHermiteCurve`
 
-### Step 5: Update Instance Geometry Flags
-
-```csharp
-// ❌ Find and replace in scenes with instance geometries:
-scene.Intersect(ray, RTCRayQueryFlags.Incoherent);
-
-// ✅ Replace with:
-scene.Intersect(ray, RTCRayQueryFlags.None);
-```
-
-**How to identify instance geometry usage**:
-- Search for `InstanceGeometry` or `GeometryInstance` in your code
-- Search for `RTCGeometryType.Instance`
-- Check any scenes with transformed/reused geometry
-
-### Step 6: Test All Ray Intersection Code Paths
+### Step 5: Test All Ray Intersection Code Paths
 
 Run your existing tests and verify:
 - [ ] Ray intersections return correct results
 - [ ] Instance geometries hit/miss detection works
 - [ ] Occlusion queries produce expected results
 - [ ] No regression in render output
-
-### Step 7: Update to Modern APIs (Optional)
-
-Consider modernizing your code to use new Embree 4 features:
-
-```csharp
-// Replace arrays with Span<T> for zero-copy performance
-- using var geometry = new TriangleGeometry(device, verticesArray, indicesArray, quality);
-+ Span<V3f> vertices = /* ... */;
-+ using var geometry = new TriangleGeometry(device, vertices, indices, quality);
-
-// Replace GeometryInstance (deprecated) with InstanceGeometry
-- using var instance = new GeometryInstance(device, geometry, transform);
-+ using var instance = new InstanceGeometry(device, geometry, transform, RTCBuildQuality.High);
-```
 
 ---
 
@@ -447,20 +302,6 @@ using Aardvark.Base;
 Aardvark.Init();
 ```
 
-### Problem: Instance geometry rays miss when they should hit
-
-**Cause**: Using wrong RTCRayQueryFlags.
-
-**Solution**: Change flags to `RTCRayQueryFlags.None`:
-
-```csharp
-// ❌ Wrong (Embree 3 style)
-scene.Intersect(ray, RTCRayQueryFlags.Incoherent);
-
-// ✅ Correct (Embree 4)
-scene.Intersect(ray, RTCRayQueryFlags.None);
-```
-
 ### Problem: Compiler error "RTCDeviceError.Unknow does not exist"
 
 **Cause**: Enum spelling corrections.
@@ -477,67 +318,16 @@ scene.Intersect(ray, RTCRayQueryFlags.None);
 
 ---
 
-## Performance Optimization Tips
-
-After migrating, consider these optimizations:
-
-### 1. Use Ray Packets for Batch Queries
-
-```csharp
-// Instead of N single-ray queries:
-for (int i = 0; i < 8; i++)
-    scene.Intersect(origins[i], directions[i], ref hits[i]);
-
-// Use SIMD batch query (4-6x faster):
-RayHit[] hits = scene.Intersect8(origins, directions);
-```
-
-### 2. Use Span<T> for Geometry Updates
-
-```csharp
-// Instead of allocating arrays:
-var newVertices = new V3f[count];
-// ... populate array ...
-geometry.UpdateVertices(new ReadOnlyMemory<V3f>(newVertices));
-
-// Use stack-allocated spans (zero allocation):
-Span<V3f> newVertices = stackalloc V3f[count];
-// ... populate span ...
-geometry.UpdateVertices(newVertices);
-```
-
-### 3. Enable Dynamic Scenes for Frequent Updates
-
-```csharp
-// For scenes with frequent geometry changes:
-using var scene = new Scene(device, RTCBuildQuality.High, dynamic: true);
-// ... add geometry ...
-scene.Commit();
-
-// Update geometry
-geometry.UpdateVertices(newVertices);
-scene.Commit();  // Fast refit (not full rebuild)
-```
-
----
-
 ## Getting Help
 
 If you encounter issues during migration:
 
 ### Documentation
-- **README.md**: API reference and examples
-- **DEBUGGING_METHODOLOGY.md**: Troubleshooting native interop issues
+- [README](../README.md): API reference and examples
+- [Debugging methodology](DEBUGGING_METHODOLOGY.md): troubleshooting native interop issues
 
 ### Examples
-- **src/Aardvark.Embree.Examples/**: Comprehensive examples demonstrating all features
-  - Basic ray tracing
-  - Instance geometries
-  - Motion blur
-  - Ray packets
-  - Curve and point geometries
-  - Subdivision surfaces
-  - Performance benchmarks
+`src/Aardvark.Embree.Examples/Examples/`: basic ray tracing, geometry types, custom (user) geometry, instancing, interpolation, motion blur, advanced features, performance optimization.
 
 ### Issue Reporting
 - GitHub Issues: https://github.com/aardvark-community/Aardvark.Embree/issues
@@ -547,24 +337,3 @@ If you encounter issues during migration:
 - Embree 4 API Documentation: https://www.embree.org/api.html
 - Embree 4 Release Notes: https://github.com/embree/embree/releases/tag/v4.4.0
 
----
-
-## Summary
-
-**Minimal Migration** (most users):
-1. Update package to 0.4.0+
-2. Fix enum spelling (Find/Replace)
-3. Change instance geometry flags to `RTCRayQueryFlags.None`
-4. Test ray intersection code paths
-
-**Time estimate**: 15-30 minutes for typical projects.
-
-**Full Migration** (optional modernization):
-1. Adopt Span<T> API for zero-copy performance
-2. Use ray packets for batch queries
-3. Add motion blur for animated scenes
-4. Leverage new geometry types (curves, points)
-
-**Time estimate**: 1-4 hours depending on feature adoption.
-
-Embree 4 provides substantial performance and feature improvements. The migration effort is minimal for the significant gains in rendering speed, memory efficiency, and API capabilities.
