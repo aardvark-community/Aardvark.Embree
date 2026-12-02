@@ -1,6 +1,6 @@
 # Aardvark.Embree tests
 
-Tests target .NET 8 and use the bundled Embree 4.5.0 CPU runtime. Building the main test project also compiles a native layout probe, so install CMake and a platform C++ compiler (MSVC on Windows, GCC or Clang on Linux, Apple Clang on macOS).
+Tests target .NET 10, build with the .NET 10 SDK named in `global.json`, and use the bundled Embree 4.5.0 CPU runtime. Building the main test project also compiles a native layout probe, so install CMake and a platform C++ compiler (MSVC on Windows, GCC or Clang on Linux, Apple Clang on macOS).
 
 ## Build and run
 

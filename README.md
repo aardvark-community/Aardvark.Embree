@@ -940,6 +940,8 @@ Uses Embree 4.5.0 with Intel TBB for multi-threaded BVH traversal. Thread count 
 
 ## Build & Test
 
+Building requires the .NET 10 SDK (`global.json`). Tests and examples target `net10.0`; the library targets `netstandard2.0`.
+
 ```bash
 # Windows
 .\build.cmd
