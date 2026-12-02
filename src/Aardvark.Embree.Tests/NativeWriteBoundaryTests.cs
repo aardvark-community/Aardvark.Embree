@@ -8,6 +8,7 @@ namespace Aardvark.Embree.Tests;
 public unsafe class NativeWriteBoundaryTests
 {
     private static readonly int[] triangleIndices = { 0, 1, 2 };
+    private static readonly float[] packetRadii = { 100, 100, 100, 100 };
     private sealed class GuardedBuffer : IDisposable
     {
         private readonly IntPtr allocation;
@@ -165,6 +166,8 @@ public unsafe class NativeWriteBoundaryTests
             return callbackResult;
         };
         Assert.Equal(callbackResult, Collision.PointQuery(scene, new V3f(0.25f, 0.25f, 1), 100, callback, IntPtr.Zero));
+        var points = new[] { new V3f(0.25f, 0.25f, 1), new V3f(0.5f, 0.25f, 1), new V3f(0.25f, 0.5f, 1), new V3f(0.1f, 0.1f, 1) };
+        Assert.Equal(callbackResult, Collision.PointQuery4(scene, points, packetRadii, callback, new IntPtr[4]));
         Assert.False(device.CheckError("point query return value"));
     }
 
