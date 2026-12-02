@@ -8,7 +8,7 @@ The release code was merged by fast-forward at `ed02b8c`; tag [0.5.0](https://gi
 
 The authentication follow-up was independently reviewed and merged by fast-forward at `66b8904`. The [Trusted Publishing run](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46968665177) succeeded: `NuGet/login@v1` exchanged a GitHub OIDC token for a temporary credential, and NuGet.org accepted the upload with HTTP 201. The configured NuGet policy authorizes `publish.yml` in this repository for `Aardvark.Embree`. Future NuGet.org uploads use OIDC and the `NUGET_USER` repository variable rather than a stored NuGet API key.
 
-The retry reused the original GitHub release asset, whose SHA-256 is `6585c756bd8c196c7e3468c0722e127ad765f3c6dae59c75df9558e985d2ab3b`; the existing tag and release asset were preserved. Public NuGet download verification is pending registry validation/indexing.
+The retry reused the original GitHub release asset, whose SHA-256 is `6585c756bd8c196c7e3468c0722e127ad765f3c6dae59c75df9558e985d2ab3b`; the existing tag and release asset were preserved. After NuGet completed validation/indexing, [0.5.0](https://www.nuget.org/packages/Aardvark.Embree/0.5.0) was downloaded directly from NuGet.org. The isolated Windows consumer passed package metadata/dependency checks, Embree 4.5.0, triangle intersection and occlusion, and SHA-256 comparison of all 21 native files. The consumer used a fresh package cache outside the repository and cleared native library-path variables.
 
 ## Constructor cleanup and packaging follow-up
 
