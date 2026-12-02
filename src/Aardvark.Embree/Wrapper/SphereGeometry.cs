@@ -51,9 +51,11 @@ public class SphereGeometry : EmbreeGeometry
     /// <param name="quality">Build quality</param>
     /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public SphereGeometry(Device device, EmbreeBuffer<Point> pointBuffer, int offset, int count, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.SpherePoint, quality)
+        : base(device, RTCGeometryType.SpherePoint, quality, () =>
+        {
+            pointBuffer.ValidateRange(offset, count, nameof(offset));
+        })
     {
-        pointBuffer.ValidateRange(offset, count, nameof(offset));
         m_callerOwnsBuffers = true;
 
         m_points = pointBuffer;

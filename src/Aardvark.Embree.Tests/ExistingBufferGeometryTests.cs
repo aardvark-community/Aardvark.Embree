@@ -171,6 +171,28 @@ public class ExistingBufferGeometryTests
     }
 
     [Fact]
+    public void BufferConstructors_ValidateRangesBeforeCreatingTheNativeGeometry()
+    {
+        // With a disposed device, creating the native geometry throws ObjectDisposedException;
+        // range validation must come first so that a rejected call allocates nothing.
+        using var device = new Device();
+        using var vertices = EmbreeBuffer.Create(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) });
+        int[] indexData = { 0, 1, 2, 0 };
+        using var indices = EmbreeBuffer.Create(device, indexData);
+        using var points = EmbreeBuffer.Create(device, new[] { new Point(V3f.Zero, 1) });
+        using var grids = EmbreeBuffer.Create(device, new[] { new RTCGrid { stride = 1, width = 1, height = 1 } });
+        var disposed = new Device();
+        disposed.Dispose();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TriangleGeometry(disposed, vertices, 0, 4, indices, 0, 1, RTCBuildQuality.Medium));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new QuadGeometry(disposed, vertices, 0, 4, indices, 0, 1, RTCBuildQuality.Medium));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GridGeometry(disposed, vertices, 0, 4, grids, 0, 1, RTCBuildQuality.Medium));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SphereGeometry(disposed, points, 0, 2, RTCBuildQuality.Medium));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DiscGeometry(disposed, points, 0, 2, RTCBuildQuality.Medium));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OrientedDiscGeometry(disposed, points, vertices, 0, 2, RTCBuildQuality.Medium));
+    }
+
+    [Fact]
     public void BufferConstructors_RejectIndexRangesOutsideTheIndexBuffer()
     {
         using var device = new Device();

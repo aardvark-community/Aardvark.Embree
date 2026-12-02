@@ -74,10 +74,12 @@ public class QuadGeometry : EmbreeGeometry
     /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public QuadGeometry(Device device, EmbreeBuffer<V3f> vertexBuffer, int vertexOffset, int vertexCount,
                         EmbreeBuffer<int> indexBuffer, int indexOffset, int quadCount, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.Quad, quality)
+        : base(device, RTCGeometryType.Quad, quality, () =>
+        {
+            vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
+            indexBuffer.ValidateRange(indexOffset, quadCount * 4, nameof(indexOffset));
+        })
     {
-        vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
-        indexBuffer.ValidateRange(indexOffset, quadCount * 4, nameof(indexOffset));
         m_callerOwnsBuffers = true;
         m_vertices = vertexBuffer;
         m_indices = indexBuffer;

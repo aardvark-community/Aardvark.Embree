@@ -58,6 +58,21 @@ public class EmbreeGeometry : IDisposable
         device.CheckError("EmbreeGeometry.rtcSetGeometryBuildQuality");
     }
 
+    /// <summary>
+    /// Runs <paramref name="validateArguments"/> before the native geometry is created,
+    /// so that an invalid argument leaves no native geometry behind.
+    /// </summary>
+    protected EmbreeGeometry(Device device, RTCGeometryType type, RTCBuildQuality quality, Action validateArguments)
+        : this(Validated(device, validateArguments), type, quality)
+    {
+    }
+
+    private static Device Validated(Device device, Action validateArguments)
+    {
+        validateArguments();
+        return device;
+    }
+
     /// <summary>Releases resources</summary>
     public void Dispose()
     {
@@ -187,10 +202,12 @@ public class TriangleGeometry : EmbreeGeometry
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public TriangleGeometry(Device device, EmbreeBuffer<V3f> vertexBuffer, int vertexOffset, int vertexCount, EmbreeBuffer<int> indexBuffer, int indexOffset, int triangleCount, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.Triangle, quality)
+        : base(device, RTCGeometryType.Triangle, quality, () =>
+        {
+            vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
+            indexBuffer.ValidateRange(indexOffset, triangleCount * 3, nameof(indexOffset));
+        })
     {
-        vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
-        indexBuffer.ValidateRange(indexOffset, triangleCount * 3, nameof(indexOffset));
         m_callerOwnsBuffers = true;
         m_vertices = vertexBuffer;
         m_indices = indexBuffer;

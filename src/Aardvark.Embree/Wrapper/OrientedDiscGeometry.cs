@@ -69,10 +69,12 @@ public class OrientedDiscGeometry : EmbreeGeometry
     /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public OrientedDiscGeometry(Device device, EmbreeBuffer<Point> positionBuffer, EmbreeBuffer<V3f> normalBuffer,
                                 int offset, int count, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.OrientedDiscPoint, quality)
+        : base(device, RTCGeometryType.OrientedDiscPoint, quality, () =>
+        {
+            positionBuffer.ValidateRange(offset, count, nameof(offset));
+            normalBuffer.ValidateRange(offset, count, nameof(offset));
+        })
     {
-        positionBuffer.ValidateRange(offset, count, nameof(offset));
-        normalBuffer.ValidateRange(offset, count, nameof(offset));
         m_callerOwnsBuffers = true;
 
         m_positions = positionBuffer;

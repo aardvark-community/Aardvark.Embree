@@ -118,10 +118,12 @@ public class GridGeometry : EmbreeGeometry
     /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public GridGeometry(Device device, EmbreeBuffer<V3f> vertexBuffer, int vertexOffset, int vertexCount,
                         EmbreeBuffer<RTCGrid> gridBuffer, int gridOffset, int gridCount, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.Grid, quality)
+        : base(device, RTCGeometryType.Grid, quality, () =>
+        {
+            vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
+            gridBuffer.ValidateRange(gridOffset, gridCount, nameof(gridOffset));
+        })
     {
-        vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
-        gridBuffer.ValidateRange(gridOffset, gridCount, nameof(gridOffset));
         m_callerOwnsBuffers = true;
 
         m_vertices = vertexBuffer;
