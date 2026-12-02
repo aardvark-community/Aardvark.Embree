@@ -39,18 +39,21 @@ CI artifacts are attached to the linked runs as `test-results-windows-x64`, `tes
 Repeated on Windows, each from a fresh worktree after `dotnet paket restore`, with `dotnet aardpack src/Aardvark.Embree.sln --notag`:
 - **Commit 0feec4f content** (.NET 10 SDK, aardpack 2.0.7): the Release build had 0 warnings and 0 errors and produced `bin/pack/Aardvark.Embree.0.5.0.nupkg` with dependency `Aardvark.Base [5.3.28,5.4.0)` and the current release notes. All 21 files in the embedded `native.zip` matched the repository binaries by SHA-256.
 - **Commit d09d680**: the same result, with the same dependency.
-- No publication was performed. `publish.yml` was not run; it runs only on pushes to `master` or `embree4`. It also installs .NET 8, because aardpack 2.0.7 is a `net8.0` tool with `rollForward: false`.
+- No publication was performed.
+- **Workflows not run:**
+  - `publish.yml` runs only on pushes to `master` or `embree4`. It also installs .NET 8, because aardpack 2.0.7 is a `net8.0` tool with `rollForward: false`.
+  - `macos-intel-diagnostics.yml` runs only on manual dispatch; its action versions were updated.
 
-aardpack 2.0.6 and 2.0.7 can start their build with an empty first `PATH` entry. When the FAKE library finds no SDK folder matching the `global.json` version, it falls back to the bare `dotnet.exe` and prepends that file's empty directory. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, and the build's `dotnet paket restore` fails with exit code 9009. Measured on Windows with that variable set:
+aardpack 2.0.6 and 2.0.7 can start their build with an empty first `PATH` entry. FAKE 6.1.3, embedded in aardpack 2.0.7, uses the first `dotnet.exe` whose installation has a folder `sdk/<global.json version>`, checked with `Directory.Exists`. When no such folder exists, FAKE falls back to the bare `dotnet.exe` and prepends that file's empty directory. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, and the build's `dotnet paket restore` fails with exit code 9009. Measured on Windows with that variable set:
 
 | `global.json` version | Installed SDK folders | aardpack ran | Result |
 | --- | --- | --- | --- |
 | `8.0.0` | none named `8.0.0` | bare `dotnet.exe` | exit 9009 |
-| `10.0.101` | none starting with `10.0.101` | bare `dotnet.exe` | exit 9009 |
-| `10.0.100` (committed) | `10.0.100-preview.6.25358.103` | full path | packed |
+| `10.0.101` | none named `10.0.101` | bare `dotnet.exe` | exit 9009 |
+| `10.0.100` (committed) | `10.0.100`: an empty folder left by an uninstalled SDK, not listed by `dotnet --list-sdks` | full path | packed |
 | `10.0.404` | `10.0.404` | full path | packed |
 
-With the committed `10.0.100`, the build only avoids the fallback because a `10.0.100-preview` SDK is installed. Unset the variable before running aardpack; a fix is proposed in [aardvark.build#8](https://github.com/aardvark-platform/aardvark.build/pull/8).
+With the committed `10.0.100`, the build avoided the fallback on this machine only because of that empty folder. On a machine without an `sdk/10.0.100` folder, it falls back. Unset the variable before running aardpack; a fix is proposed in [aardvark.build#8](https://github.com/aardvark-platform/aardvark.build/pull/8).
 
 The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..d09d680 -- libs include` is empty). The following checks were performed at that commit and were not repeated:
 
