@@ -121,14 +121,16 @@ public unsafe struct RTCPointQuery16
 public struct RTCPointQueryContext
 {
     /// <summary>
-    /// accumulated 4x4 column major matrices from world space to instance space.
-    /// float world2inst[RTC_MAX_INSTANCE_LEVEL_COUNT][16]
+    /// Accumulated 4x4 matrix from world space to instance space, stored column-major by Embree
+    /// (float world2inst[RTC_MAX_INSTANCE_LEVEL_COUNT][16]); undefined while instStackSize is 0.
+    /// Aardvark's M44f is row-major in memory, so use <c>world2inst.Transposed</c>; only its affine 3x4 part is meaningful.
     /// </summary>
     public M44f world2inst;
 
     /// <summary>
-    /// accumulated 4x4 column major matrices from instance space to world space.
-    /// float inst2world[RTC_MAX_INSTANCE_LEVEL_COUNT][16]
+    /// Accumulated 4x4 matrix from instance space to world space, stored column-major by Embree
+    /// (float inst2world[RTC_MAX_INSTANCE_LEVEL_COUNT][16]); undefined while instStackSize is 0.
+    /// Aardvark's M44f is row-major in memory, so use <c>inst2world.Transposed</c>; only its affine 3x4 part is meaningful.
     /// </summary>
     public M44f inst2world;
 

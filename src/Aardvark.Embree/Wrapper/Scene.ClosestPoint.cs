@@ -1,25 +1,13 @@
 ﻿using Aardvark.Base;
 using System;
-using System.Runtime.CompilerServices;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace Aardvark.Embree;
 
 public unsafe partial class Scene
 {
-    /// <summary>
-    /// Thread-local storage for the current point query callback.
-    /// Used by instance geometries to access the callback for recursive queries.
-    /// </summary>
-    [ThreadStatic]
-    private static IntPtr t_currentPointQueryCallback;
-
-    /// <summary>
-    /// Gets the current point query callback for instance geometry recursion.
-    /// Internal use only - called by InstanceGeometry.InstancePointQueryCallback.
-    /// </summary>
-    internal static IntPtr GetCurrentPointQueryCallback() => t_currentPointQueryCallback;
-
     /// <summary>
     /// Result of a closest point query on the scene.
     /// </summary>
@@ -33,30 +21,35 @@ public unsafe partial class Scene
         public readonly V2f UV;
         /// <summary>Squared distance from query point to surface point</summary>
         public readonly float DistanceSquared;
-        /// <summary>Geometry ID of the closest primitive</summary>
+        /// <summary>Geometry ID of the closest primitive; for instanced hits, the ID within the instanced scene</summary>
         public readonly uint GeomID;
         /// <summary>Primitive ID within the geometry</summary>
         public readonly uint PrimID;
+        /// <summary>Geometry ID of the instance in the queried scene; 0xFFFFFFFF for geometry attached directly</summary>
+        public readonly uint InstanceId;
+        /// <summary>Index of the element within an <see cref="InstanceArray"/>; 0 for an <see cref="InstanceGeometry"/>; 0xFFFFFFFF for geometry attached directly</summary>
+        public readonly uint InstancePrimitiveId;
 
         /// <summary>
         /// Creates a new closest point result.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ClosestPointInfo(bool isValid, in V3f p, in V2f uv, float d2, uint gid, uint pid)
-            => (IsValid, Point, UV, DistanceSquared, GeomID, PrimID) = (isValid, p, uv, d2, gid, pid);
+        public ClosestPointInfo(bool isValid, in V3f p, in V2f uv, float d2, uint gid, uint pid, uint instanceId, uint instancePrimitiveId)
+            => (IsValid, Point, UV, DistanceSquared, GeomID, PrimID, InstanceId, InstancePrimitiveId)
+                = (isValid, p, uv, d2, gid, pid, instanceId, instancePrimitiveId);
     }
 
     /// <summary>
     /// Finds the closest point on any geometry in the scene to a query point.
     /// </summary>
     /// <param name="queryPoint">The query point in world space</param>
-    /// <param name="maxRadius">Maximum search radius (default: infinite)</param>
+    /// <param name="maxRadius">Maximum search radius in world space (default: infinite)</param>
     /// <returns>Information about the closest point, or invalid result if no point found within radius</returns>
     /// <remarks>
-    /// This wrapper currently supports TriangleGeometry attached directly to the scene.
-    /// Instance geometry and instance arrays are not supported by this high-level query.
-    /// Native Embree point queries and ray queries can traverse instances.
+    /// Supported geometry: <see cref="TriangleGeometry"/> attached directly, <see cref="InstanceGeometry"/> of a
+    /// <see cref="TriangleGeometry"/>, and <see cref="InstanceArray"/> whose scenes contain only <see cref="TriangleGeometry"/>.
+    /// Instanced triangles are transformed to world space, so distances stay exact under non-uniform instance scales.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scene contains other geometry, or an instance that was not attached through <see cref="AttachGeometry"/>.</exception>
     public ClosestPointInfo GetClosestPoint(V3f queryPoint, float maxRadius = float.PositiveInfinity)
     {
         EnsureClosestPointSupportedGeometries();
@@ -76,11 +69,7 @@ public unsafe partial class Scene
         RTCPointQueryContext* ctx = (RTCPointQueryContext*)(((long)(contextBuffer) + (alignment - 1)) & ~(alignment - 1));
 
         *pq = q;
-
-        // NOTE: rtcInitPointQueryContext is an inline method -> do manually
         EmbreeAPI.rtcInitPointQueryContext(ref *ctx);
-        // NOTE: inline rtcInitPointQueryContext does not initialize matrices
-        // ctx->inst2world and ctx->world2inst are undefined when instStackSize == 0
 
         EmbreeMemory.ValidatePointQueryAlignment((IntPtr)pq, "Scene.GetClosestPoint");
         EmbreeMemory.ValidatePointQueryContextAlignment((IntPtr)ctx, "Scene.GetClosestPoint");
@@ -94,34 +83,31 @@ public unsafe partial class Scene
 
         try
         {
-            // Get stable function pointer from the pinned delegate
-            var callbackPtr = Marshal.GetFunctionPointerForDelegate(callback);
-
-            // Store callback in thread-local storage for instance geometries to access
-            t_currentPointQueryCallback = callbackPtr;
-
-            EmbreeAPI.rtcPointQuery(Handle, pq, ctx, callbackPtr, (IntPtr)gch);
-
-            return state.ToResult();
+            EmbreeAPI.rtcPointQuery(Handle, pq, ctx, Marshal.GetFunctionPointerForDelegate(callback), (IntPtr)gch);
         }
         finally
         {
-            t_currentPointQueryCallback = IntPtr.Zero;
             callbackHandle.Free();
             gch.Free();
         }
+        state.Error?.Throw();
+        return state.ToResult();
     }
 
     private void EnsureClosestPointSupportedGeometries()
     {
         foreach (var geometry in m_geometries.Values)
         {
-            if (geometry is TriangleGeometry)
-                continue;
-            if (geometry is InstanceGeometry || geometry is InstanceArray)
-                continue;
-
-            throw new NotSupportedException($"GetClosestPoint supports only TriangleGeometry attached directly to the scene. Unsupported geometry type: {geometry.GetType().Name}.");
+            var supported = geometry switch
+            {
+                TriangleGeometry => true,
+                InstanceGeometry instance => instance.InstancedGeometry is TriangleGeometry,
+                InstanceArray array => array.Scenes.All(s => s.m_geometries.Values.All(g => g is TriangleGeometry)),
+                _ => false,
+            };
+            if (!supported)
+                throw new NotSupportedException("GetClosestPoint supports TriangleGeometry attached directly, InstanceGeometry of a TriangleGeometry, " +
+                    $"and InstanceArray of scenes that contain only TriangleGeometry. Unsupported geometry: {geometry.GetType().Name}.");
         }
     }
 
@@ -129,77 +115,79 @@ public unsafe partial class Scene
     private sealed class NearestState(Scene scene, V3f q)
     {
         public readonly Scene Scene = scene;
+        public readonly IntPtr SceneHandle = scene.Handle;
         public readonly V3f Query = q;
         public float BestDistSq = float.PositiveInfinity;
         public V3f BestPoint;
         public V2f BestUV;
-        public uint GeomID = 0xffffffffu, PrimID = 0xffffffffu;
+        public uint GeomID = RTC_INVALID_GEOMETRY_ID, PrimID = RTC_INVALID_GEOMETRY_ID;
+        public uint InstanceId = RTC_INVALID_GEOMETRY_ID, InstancePrimitiveId = RTC_INVALID_GEOMETRY_ID;
+        public ExceptionDispatchInfo Error;
 
         public ClosestPointInfo ToResult()
-            => float.IsPositiveInfinity(BestDistSq)
-               ? new ClosestPointInfo(false, default, default, float.PositiveInfinity, 0xffffffffu, 0xffffffffu)
-               : new ClosestPointInfo(true, BestPoint, BestUV, BestDistSq, GeomID, PrimID);
+            => new(!float.IsPositiveInfinity(BestDistSq), BestPoint, BestUV, BestDistSq, GeomID, PrimID, InstanceId, InstancePrimitiveId);
     }
 
     // --------- Embree callback ------------
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool NearestCallback(ref RTCPointQueryFunctionArguments a)
     {
-        var gch = GCHandle.FromIntPtr(a.userPtr);
-        var st = (NearestState)gch.Target!;
-        var sceneHandle = st.Scene.Handle;
-
-        // fetch geometry
-        IntPtr g = EmbreeAPI.rtcGetGeometry(sceneHandle, a.geomID);
-        if (g == IntPtr.Zero) return false;
-
-        // get buffers (we assume triangles: indices=int32 triplets, vertices=float3)
-        int* idx = (int*)EmbreeAPI.rtcGetGeometryBufferData(g, RTCBufferType.Index, 0);
-        float* vtx = (float*)EmbreeAPI.rtcGetGeometryBufferData(g, RTCBufferType.Vertex, 0);
-        if ((IntPtr)idx == IntPtr.Zero || (IntPtr)vtx == IntPtr.Zero) return false;
-
-        // triangle indices for this prim
-        int i0 = idx[a.primID * 3 + 0];
-        int i1 = idx[a.primID * 3 + 1];
-        int i2 = idx[a.primID * 3 + 2];
-
-        // Load triangle vertices (in object space)
-        var p0 = new V3f(vtx[i0 * 3 + 0], vtx[i0 * 3 + 1], vtx[i0 * 3 + 2]);
-        var p1 = new V3f(vtx[i1 * 3 + 0], vtx[i1 * 3 + 1], vtx[i1 * 3 + 2]);
-        var p2 = new V3f(vtx[i2 * 3 + 0], vtx[i2 * 3 + 1], vtx[i2 * 3 + 2]);
-
-        // Transform to world space if inside instance geometry
-        // Per Embree documentation: context->instStackSize > 0 means we're inside an instance
-        // and context->inst2world contains the accumulated transform from object to world space
-        var ctx = (RTCPointQueryContext*)a.context;
-        if (ctx->instStackSize > 0)
+        var st = (NearestState)GCHandle.FromIntPtr(a.userPtr).Target;
+        try
         {
-            // Apply instance transformation matrix
-            var inst2world = ctx->inst2world;
-            p0 = inst2world.TransformPos(p0);
-            p1 = inst2world.TransformPos(p1);
-            p2 = inst2world.TransformPos(p2);
-        }
+            var ctx = (RTCPointQueryContext*)a.context;
+            var instanced = ctx->instStackSize > 0;
+            IntPtr g;
+            if (!instanced)
+                g = EmbreeAPI.rtcGetGeometry(st.SceneHandle, a.geomID);
+            else if (!st.Scene.m_geometries.TryGetValue(ctx->instID, out var instance))
+                throw new NotSupportedException($"GetClosestPoint reached instance {ctx->instID}, which was not attached through Scene.AttachGeometry.");
+            else if (instance is InstanceGeometry single)
+                g = single.InstancedGeometry.Handle;
+            else
+                g = ((InstanceArray)instance).SceneOf(ctx->instPrimID).GetGeometry(a.geomID).Handle;
 
-        var triangle = new Triangle3f(p0, p1, p2);
+            // TriangleGeometry layout: int32 index triplets, float3 vertices
+            int* idx = (int*)EmbreeAPI.rtcGetGeometryBufferData(g, RTCBufferType.Index, 0);
+            float* vtx = (float*)EmbreeAPI.rtcGetGeometryBufferData(g, RTCBufferType.Vertex, 0);
+            if (idx == null || vtx == null) return false;
 
-        // closest point on triangle and squared distance
-        V3f cp = ClosestPointOnTriangle(st.Query, triangle.P0, triangle.P1, triangle.P2, out float d2, out float u, out float v);
+            int i0 = idx[a.primID * 3 + 0];
+            int i1 = idx[a.primID * 3 + 1];
+            int i2 = idx[a.primID * 3 + 2];
+            var p0 = new V3f(vtx[i0 * 3 + 0], vtx[i0 * 3 + 1], vtx[i0 * 3 + 2]);
+            var p1 = new V3f(vtx[i1 * 3 + 0], vtx[i1 * 3 + 1], vtx[i1 * 3 + 2]);
+            var p2 = new V3f(vtx[i2 * 3 + 0], vtx[i2 * 3 + 1], vtx[i2 * 3 + 2]);
 
-        if (d2 < st.BestDistSq)
-        {
+            if (instanced)
+            {
+                // Embree stores inst2world column-major; M44f is row-major.
+                var inst2world = ctx->inst2world.Transposed;
+                p0 = inst2world.TransformPos(p0);
+                p1 = inst2world.TransformPos(p1);
+                p2 = inst2world.TransformPos(p2);
+            }
+
+            // The query is in world space, so distance and radius are world space as well.
+            V3f cp = ClosestPointOnTriangle(st.Query, p0, p1, p2, out float d2, out float u, out float v);
+            if (d2 >= st.BestDistSq) return false;
+
             st.BestDistSq = d2;
             st.BestPoint = cp;
             st.BestUV = new V2f(u, v);
             st.GeomID = a.geomID;
             st.PrimID = a.primID;
+            st.InstanceId = instanced ? ctx->instID : RTC_INVALID_GEOMETRY_ID;
+            st.InstancePrimitiveId = instanced ? ctx->instPrimID : RTC_INVALID_GEOMETRY_ID;
 
-            // tighten the query radius for the remaining traversal
-            var q = (RTCPointQuery*)a.query;
-            q->radius = d2.Sqrt();
+            ((RTCPointQuery*)a.query)->radius = d2.Sqrt();
             return true; // tell Embree to update traversal with the new radius
         }
-        return false;
+        catch (Exception e)
+        {
+            // An exception must not unwind through Embree's native frames; GetClosestPoint rethrows it.
+            st.Error ??= ExceptionDispatchInfo.Capture(e);
+            return false;
+        }
     }
 
     // Returns closest point + squared distance + (u,v) such that

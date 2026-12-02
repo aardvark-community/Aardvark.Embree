@@ -1,5 +1,6 @@
 using Aardvark.Base;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Aardvark.Embree;
@@ -29,6 +30,13 @@ public class InstanceArray : EmbreeGeometry
             return m_instanceCount;
         }
     }
+
+    /// <summary>The instanced scenes, in the order the index buffer refers to them.</summary>
+    internal IReadOnlyList<Scene> Scenes => m_sceneObjects;
+
+    /// <summary>The scene instanced by array element <paramref name="element"/>.</summary>
+    internal unsafe Scene SceneOf(uint element)
+        => m_indexBuffer == IntPtr.Zero ? m_sceneObjects[0] : m_sceneObjects[((uint*)m_indexBuffer)[element]];
 
     /// <summary>
     /// Number of time steps for motion blur.

@@ -42,6 +42,9 @@ public class InstanceGeometry : EmbreeGeometry
     private Affine3f m_transform;
     private readonly object m_sceneDisposeLock = new object();
 
+    /// <summary>The geometry attached to the internal scene.</summary>
+    internal EmbreeGeometry InstancedGeometry { get; }
+
     /// <summary>
     /// The transform applied to the instanced geometry.
     /// </summary>
@@ -77,6 +80,8 @@ public class InstanceGeometry : EmbreeGeometry
     public InstanceGeometry(Device device, EmbreeGeometry geometry, Affine3f transform, RTCBuildQuality quality = RTCBuildQuality.High, RTCSceneFlags sceneFlags = RTCSceneFlags.None)
         : base(device, RTCGeometryType.Instance)
     {
+        InstancedGeometry = geometry;
+
         // Create internal scene to hold the instanced geometry
         m_scene = EmbreeAPI.rtcNewScene(device.Handle);
         device.CheckError("InstanceGeometry.rtcNewScene");
