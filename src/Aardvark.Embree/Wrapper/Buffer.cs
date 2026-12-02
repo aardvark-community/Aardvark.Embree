@@ -85,12 +85,27 @@ public class EmbreeBuffer<T> : IDisposable
     }
 
     /// <summary>
+    /// Number of elements in the buffer.
+    /// </summary>
+    public int Count { get; }
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> unless elements [offset, offset + count) lie inside the buffer.
+    /// </summary>
+    internal void ValidateRange(int offset, int count, string offsetName)
+    {
+        if (offset < 0 || count < 0 || offset > Count - count)
+            throw new ArgumentOutOfRangeException(offsetName, $"Elements [{offset}, {offset} + {count}) lie outside the buffer of {Count} elements.");
+    }
+
+    /// <summary>
     /// Creates a new Embree buffer and uploads the provided data.
     /// </summary>
     /// <param name="device">The Embree device</param>
     /// <param name="data">The data to upload</param>
     public EmbreeBuffer(Device device, ReadOnlyMemory<T> data)
     {
+        Count = data.Length;
         m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
         m_originalData = data;
 
@@ -109,6 +124,7 @@ public class EmbreeBuffer<T> : IDisposable
     /// <param name="data">The data to upload</param>
     public EmbreeBuffer(Device device, ReadOnlySpan<T> data)
     {
+        Count = data.Length;
         m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
         m_originalData = default; // No original data to keep reference to
 

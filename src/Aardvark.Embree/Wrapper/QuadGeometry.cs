@@ -17,7 +17,9 @@ public class QuadGeometry : EmbreeGeometry
 {
     private readonly EmbreeBuffer<V3f> m_vertices;
     private readonly EmbreeBuffer<int> m_indices;
+    private readonly bool m_callerOwnsBuffers;
     private readonly int m_vertexCount;
+    private readonly int m_vertexOffset;
 
     /// <summary>
     /// Creates quad geometry from vertex positions and quad indices.
@@ -54,30 +56,33 @@ public class QuadGeometry : EmbreeGeometry
     }
 
     /// <summary>
-    /// Creates quad geometry from existing Embree buffers with byte offsets.
+    /// Creates quad geometry from existing Embree buffers.
     /// </summary>
     /// <param name="device">Embree device to create geometry on</param>
     /// <param name="vertexBuffer">Existing vertex buffer (V3f elements)</param>
-    /// <param name="vertexOffset">Byte offset into vertex buffer</param>
+    /// <param name="vertexOffset">Index of the first vertex used; quad indices are relative to it</param>
     /// <param name="vertexCount">Number of vertices to use</param>
     /// <param name="indexBuffer">Existing index buffer (int32 elements)</param>
-    /// <param name="indexOffset">Byte offset into index buffer</param>
+    /// <param name="indexOffset">Index of the first int32 index used</param>
     /// <param name="quadCount">Number of quads (index count = quadCount * 4)</param>
     /// <param name="quality">Build quality affecting BVH construction</param>
     /// <remarks>
     /// Uses existing buffers without copying data - retains buffer references.
     /// Commits the geometry immediately after buffer setup.
-    /// Memory: Retains references to provided buffers, does not allocate new buffers.
+    /// The buffers stay owned by the caller; the geometry holds its own native reference while it exists.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public QuadGeometry(Device device, EmbreeBuffer<V3f> vertexBuffer, int vertexOffset, int vertexCount,
                         EmbreeBuffer<int> indexBuffer, int indexOffset, int quadCount, RTCBuildQuality quality)
         : base(device, RTCGeometryType.Quad, quality)
     {
-        EmbreeAPI.rtcRetainBuffer(vertexBuffer.Handle);
-        EmbreeAPI.rtcRetainBuffer(indexBuffer.Handle);
+        vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
+        indexBuffer.ValidateRange(indexOffset, quadCount * 4, nameof(indexOffset));
+        m_callerOwnsBuffers = true;
         m_vertices = vertexBuffer;
         m_indices = indexBuffer;
         m_vertexCount = vertexCount;
+        m_vertexOffset = vertexOffset;
 
         // quad index buffer needs to be UINT4
         EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 4), (nuint)quadCount);
@@ -105,7 +110,7 @@ public class QuadGeometry : EmbreeGeometry
         if (vertices.Length != m_vertexCount)
             throw new ArgumentException($"Vertex count ({vertices.Length}) does not match original vertex count ({m_vertexCount})", nameof(vertices));
         var span = vertices.Span;
-        var ptr = m_vertices.GetDataPointer();
+        var ptr = (m_vertices.GetDataPointer() + m_vertexOffset);
         for (int i = 0; i < span.Length; i++)
         {
             ptr[i] = span[i];
@@ -128,7 +133,7 @@ public class QuadGeometry : EmbreeGeometry
         ThrowIfDisposed();
         if (vertices.Length != m_vertexCount)
             throw new ArgumentException($"Vertex count ({vertices.Length}) does not match original vertex count ({m_vertexCount})", nameof(vertices));
-        var ptr = m_vertices.GetDataPointer();
+        var ptr = (m_vertices.GetDataPointer() + m_vertexOffset);
         for (int i = 0; i < vertices.Length; i++)
         {
             ptr[i] = vertices[i];
@@ -149,13 +154,13 @@ public class QuadGeometry : EmbreeGeometry
     public unsafe V3f* GetVertexDataPointer()
     {
         ThrowIfDisposed();
-        return m_vertices.GetDataPointer();
+        return (m_vertices.GetDataPointer() + m_vertexOffset);
     }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !m_callerOwnsBuffers)
         {
             m_vertices.Dispose();
             m_indices.Dispose();

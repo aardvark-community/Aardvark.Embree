@@ -121,7 +121,9 @@ public class TriangleGeometry : EmbreeGeometry
 {
     private readonly EmbreeBuffer<V3f> m_vertices;
     private readonly EmbreeBuffer<int> m_indices;
+    private readonly bool m_callerOwnsBuffers;
     private readonly int m_vertexCount;
+    private readonly int m_vertexOffset;
     private uint m_timeStepCount = 1;  // Track current time step count
     private readonly System.Collections.Generic.List<EmbreeBuffer<V3f>> m_timeStepBuffers = new();
 
@@ -167,44 +169,46 @@ public class TriangleGeometry : EmbreeGeometry
     }
 
     /// <summary>
-    /// Creates triangle geometry from existing Embree buffers with byte offsets.
+    /// Creates triangle geometry from existing Embree buffers.
     /// </summary>
     /// <param name="device">Embree device to create geometry on</param>
     /// <param name="vertexBuffer">Existing vertex buffer (V3f elements)</param>
-    /// <param name="vertexOffset">Byte offset into vertex buffer</param>
+    /// <param name="vertexOffset">Index of the first vertex used; triangle indices are relative to it</param>
     /// <param name="vertexCount">Number of vertices to use</param>
     /// <param name="indexBuffer">Existing index buffer (int32 elements)</param>
-    /// <param name="indexOffset">Byte offset into index buffer</param>
+    /// <param name="indexOffset">Index of the first int32 index used</param>
     /// <param name="triangleCount">Number of triangles (index count = triangleCount * 3)</param>
     /// <param name="quality">Build quality affecting BVH construction</param>
     /// <remarks>
     /// Uses existing buffers without copying data - retains buffer references.
     /// Automatically sets up vertex attributes for interpolation support.
     /// Commits the geometry immediately after buffer setup.
-    /// Memory: Retains references to provided buffers, does not allocate new buffers.
+    /// The buffers stay owned by the caller; the geometry holds its own native reference while it exists.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public TriangleGeometry(Device device, EmbreeBuffer<V3f> vertexBuffer, int vertexOffset, int vertexCount, EmbreeBuffer<int> indexBuffer, int indexOffset, int triangleCount, RTCBuildQuality quality)
         : base(device, RTCGeometryType.Triangle, quality)
     {
-        EmbreeAPI.rtcRetainBuffer(vertexBuffer.Handle);
-        device.CheckError("TriangleGeometry.rtcRetainBuffer(Vertex)");
-        EmbreeAPI.rtcRetainBuffer(indexBuffer.Handle);
-        device.CheckError("TriangleGeometry.rtcRetainBuffer(Index)");
+        vertexBuffer.ValidateRange(vertexOffset, vertexCount, nameof(vertexOffset));
+        indexBuffer.ValidateRange(indexOffset, triangleCount * 3, nameof(indexOffset));
+        m_callerOwnsBuffers = true;
         m_vertices = vertexBuffer;
         m_indices = indexBuffer;
         m_vertexCount = vertexCount;
+        m_vertexOffset = vertexOffset;
+        var vertexByteOffset = (nuint)vertexOffset * (nuint)(sizeof(float) * 3);
 
         // triangle index buffer needs to be UINT3
         EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 3), (nuint)triangleCount);
         device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Index)");
         // triangle vertex needs to be FLOAT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, (nuint)vertexOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
         device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Vertex)");
 
         // Set vertex attribute buffer for interpolation (using same vertex buffer)
         EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
         device.CheckError("TriangleGeometry.rtcSetGeometryVertexAttributeCount");
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, (nuint)vertexOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
         device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(VertexAttribute)");
 
         // Enable geometry before commit (required for interpolation)
@@ -224,18 +228,7 @@ public class TriangleGeometry : EmbreeGeometry
     /// Use with RTC_BUILD_QUALITY_REFIT for efficient deformable geometry updates.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">If geometry has been disposed</exception>
-    public unsafe void UpdateVertices(ReadOnlyMemory<V3f> vertices)
-    {
-        ThrowIfDisposed();
-        if (vertices.Length != m_vertexCount)
-            throw new ArgumentException($"Vertex count ({vertices.Length}) does not match original vertex count ({m_vertexCount})", nameof(vertices));
-        var span = vertices.Span;
-        var ptr = m_vertices.GetDataPointer();
-        for (int i = 0; i < span.Length; i++)
-        {
-            ptr[i] = span[i];
-        }
-    }
+    public void UpdateVertices(ReadOnlyMemory<V3f> vertices) => UpdateVertices(vertices.Span);
 
     /// <summary>
     /// Updates vertex positions by copying from a ReadOnlySpan source (zero-copy API).
@@ -253,7 +246,7 @@ public class TriangleGeometry : EmbreeGeometry
         ThrowIfDisposed();
         if (vertices.Length != m_vertexCount)
             throw new ArgumentException($"Vertex count ({vertices.Length}) does not match original vertex count ({m_vertexCount})", nameof(vertices));
-        var ptr = m_vertices.GetDataPointer();
+        var ptr = GetVertexDataPointer();
         for (int i = 0; i < vertices.Length; i++)
         {
             ptr[i] = vertices[i];
@@ -263,7 +256,7 @@ public class TriangleGeometry : EmbreeGeometry
     /// <summary>
     /// Gets a pointer to the vertex buffer for direct in-place manipulation.
     /// </summary>
-    /// <returns>Pointer to the first vertex in the buffer</returns>
+    /// <returns>Pointer to the first vertex of this geometry (the vertex offset is applied)</returns>
     /// <remarks>
     /// Enables direct memory access for maximum performance when updating vertices.
     /// After modifying data through this pointer, you MUST call UpdateBuffer(RTCBufferType.Vertex) and Commit().
@@ -274,7 +267,7 @@ public class TriangleGeometry : EmbreeGeometry
     public unsafe V3f* GetVertexDataPointer()
     {
         ThrowIfDisposed();
-        return m_vertices.GetDataPointer();
+        return m_vertices.GetDataPointer() + m_vertexOffset;
     }
 
     /// <summary>
@@ -432,8 +425,11 @@ public class TriangleGeometry : EmbreeGeometry
             {
                 m_timeStepBuffers[i]?.Dispose();
             }
-            m_vertices.Dispose();
-            m_indices.Dispose();
+            if (!m_callerOwnsBuffers)
+            {
+                m_vertices.Dispose();
+                m_indices.Dispose();
+            }
         }
         base.Dispose(disposing);
     }

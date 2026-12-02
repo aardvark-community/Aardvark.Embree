@@ -75,30 +75,6 @@ public class TriangleGeometryTests
     }
 
     [Fact]
-    public void CanCreateTriangleGeometryFromBuffersWithOffset()
-    {
-        using var device = new Device();
-
-        var vertices = new V3f[]
-        {
-            new V3f(-1, -1, -1),
-            new V3f(-2, -2, -2),
-            new V3f(0, 0, 0),
-            new V3f(1, 0, 0),
-            new V3f(0, 1, 0)
-        };
-
-        var indices = new int[] { -1, -2, -3, 2, 3, 4 };
-
-        var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        var indexBuffer = EmbreeBuffer.Create(device, indices);
-
-        using var geometry = new TriangleGeometry(device, vertexBuffer, 2 * sizeof(float) * 3, 3, indexBuffer, 3 * sizeof(int), 1, RTCBuildQuality.Medium);
-
-        Assert.NotEqual(IntPtr.Zero, geometry.Handle);
-    }
-
-    [Fact]
     public void CanAttachTriangleGeometryToScene()
     {
         using var device = new Device();

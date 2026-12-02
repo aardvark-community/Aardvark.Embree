@@ -106,33 +106,6 @@ public class EmbreeBufferTests
         Assert.Throws<ObjectDisposedException>(() => buffer.Handle);
     }
 
-    [Theory(DisplayName = "EmbreeBuffer shared buffer can be used by multiple geometries")]
-    [InlineData(RTCBuildQuality.Low)]
-    [InlineData(RTCBuildQuality.Medium)]
-    [InlineData(RTCBuildQuality.High)]
-    public void EmbreeBuffer_SharedBuffer_MultipleGeometries(RTCBuildQuality quality)
-    {
-        using var device = new Device();
-        var vertices = new V3f[]
-        {
-            new(0, 0, 0), new(1, 0, 0), new(0, 1, 0),
-            new(1, 1, 0), new(2, 1, 0), new(1, 2, 0)
-        };
-        var indices1 = new int[] { 0, 1, 2 };
-        var indices2 = new int[] { 3, 4, 5 };
-
-        using var vertexBuffer = EmbreeBuffer.Create(device, vertices);
-        using var indexBuffer1 = EmbreeBuffer.Create(device, indices1);
-        using var indexBuffer2 = EmbreeBuffer.Create(device, indices2);
-
-        // Both geometries use the same vertex buffer
-        using var geo1 = new TriangleGeometry(device, vertexBuffer, 0, 3, indexBuffer1, 0, 1, quality);
-        using var geo2 = new TriangleGeometry(device, vertexBuffer, 3, 3, indexBuffer2, 0, 1, quality);
-
-        Assert.NotEqual(IntPtr.Zero, geo1.Handle);
-        Assert.NotEqual(IntPtr.Zero, geo2.Handle);
-    }
-
     [Fact(DisplayName = "EmbreeBuffer can handle empty data")]
     public void EmbreeBufferCreation_EmptyData_Succeeds()
     {

@@ -11,6 +11,8 @@ public class OrientedDiscGeometry : EmbreeGeometry
 {
     private readonly EmbreeBuffer<Point> m_positions;
     private readonly EmbreeBuffer<V3f> m_normals;
+    private readonly bool m_callerOwnsBuffers;
+    private readonly int m_offset;
 
     /// <summary>
     /// Creates oriented disc geometry.
@@ -56,37 +58,38 @@ public class OrientedDiscGeometry : EmbreeGeometry
     }
 
     /// <summary>
-    /// Creates oriented disc geometry from existing buffers.
+    /// Creates oriented disc geometry from existing buffers, which stay owned by the caller.
     /// </summary>
     /// <param name="device">Embree device</param>
     /// <param name="positionBuffer">Position buffer (Point with position and radius)</param>
     /// <param name="normalBuffer">Normal buffer (V3f)</param>
-    /// <param name="offset">Offset in buffers (in bytes)</param>
+    /// <param name="offset">Index of the first point used, in both buffers</param>
     /// <param name="count">Number of points</param>
     /// <param name="quality">Build quality</param>
+    /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public OrientedDiscGeometry(Device device, EmbreeBuffer<Point> positionBuffer, EmbreeBuffer<V3f> normalBuffer,
                                 int offset, int count, RTCBuildQuality quality)
         : base(device, RTCGeometryType.OrientedDiscPoint, quality)
     {
-        EmbreeAPI.rtcRetainBuffer(positionBuffer.Handle);
-        device.CheckError("OrientedDiscGeometry.rtcRetainBuffer(Position)");
-        EmbreeAPI.rtcRetainBuffer(normalBuffer.Handle);
-        device.CheckError("OrientedDiscGeometry.rtcRetainBuffer(Normal)");
+        positionBuffer.ValidateRange(offset, count, nameof(offset));
+        normalBuffer.ValidateRange(offset, count, nameof(offset));
+        m_callerOwnsBuffers = true;
 
         m_positions = positionBuffer;
         m_normals = normalBuffer;
+        m_offset = offset;
 
         // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
         // The primitive count is determined by the buffer count parameter.
 
         // Point vertex buffer (FLOAT4 = x, y, z, radius)
         EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
-            m_positions.Handle, (nuint)offset, (nuint)(sizeof(float) * 4), (nuint)count);
+            m_positions.Handle, (nuint)offset * (nuint)(sizeof(float) * 4), (nuint)(sizeof(float) * 4), (nuint)count);
         device.CheckError("OrientedDiscGeometry.rtcSetGeometryBuffer(Vertex)");
 
         // Normal buffer (FLOAT3)
         EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Normal, 0, RTCFormat.FLOAT3,
-            m_normals.Handle, (nuint)offset, (nuint)(sizeof(float) * 3), (nuint)count);
+            m_normals.Handle, (nuint)offset * (nuint)(sizeof(float) * 3), (nuint)(sizeof(float) * 3), (nuint)count);
         device.CheckError("OrientedDiscGeometry.rtcSetGeometryBuffer(Normal)");
 
         // Enable geometry before commit
@@ -116,7 +119,7 @@ public class OrientedDiscGeometry : EmbreeGeometry
     {
         ThrowIfDisposed();
         var span = positions.Span;
-        var ptr = m_positions.GetDataPointer();
+        var ptr = (m_positions.GetDataPointer() + m_offset);
         for (int i = 0; i < span.Length; i++)
         {
             ptr[i] = span[i];
@@ -130,7 +133,7 @@ public class OrientedDiscGeometry : EmbreeGeometry
     public unsafe void UpdatePositions(ReadOnlySpan<Point> positions)
     {
         ThrowIfDisposed();
-        var ptr = m_positions.GetDataPointer();
+        var ptr = (m_positions.GetDataPointer() + m_offset);
         for (int i = 0; i < positions.Length; i++)
         {
             ptr[i] = positions[i];
@@ -145,7 +148,7 @@ public class OrientedDiscGeometry : EmbreeGeometry
     {
         ThrowIfDisposed();
         var span = normals.Span;
-        var ptr = m_normals.GetDataPointer();
+        var ptr = (m_normals.GetDataPointer() + m_offset);
         for (int i = 0; i < span.Length; i++)
         {
             ptr[i] = span[i];
@@ -159,7 +162,7 @@ public class OrientedDiscGeometry : EmbreeGeometry
     public unsafe void UpdateNormals(ReadOnlySpan<V3f> normals)
     {
         ThrowIfDisposed();
-        var ptr = m_normals.GetDataPointer();
+        var ptr = (m_normals.GetDataPointer() + m_offset);
         for (int i = 0; i < normals.Length; i++)
         {
             ptr[i] = normals[i];
@@ -173,7 +176,7 @@ public class OrientedDiscGeometry : EmbreeGeometry
     public unsafe Point* GetPositionDataPointer()
     {
         ThrowIfDisposed();
-        return m_positions.GetDataPointer();
+        return (m_positions.GetDataPointer() + m_offset);
     }
 
     /// <summary>
@@ -183,13 +186,13 @@ public class OrientedDiscGeometry : EmbreeGeometry
     public unsafe V3f* GetNormalDataPointer()
     {
         ThrowIfDisposed();
-        return m_normals.GetDataPointer();
+        return (m_normals.GetDataPointer() + m_offset);
     }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !m_callerOwnsBuffers)
         {
             m_positions.Dispose();
             m_normals.Dispose();

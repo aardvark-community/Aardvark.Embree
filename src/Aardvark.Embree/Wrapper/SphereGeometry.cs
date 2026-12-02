@@ -10,7 +10,9 @@ namespace Aardvark.Embree;
 public class SphereGeometry : EmbreeGeometry
 {
     private readonly EmbreeBuffer<Point> m_points;
+    private readonly bool m_callerOwnsBuffers;
     private readonly int m_pointCount;
+    private readonly int m_offset;
 
     /// <summary>
     /// Creates sphere geometry.
@@ -40,28 +42,30 @@ public class SphereGeometry : EmbreeGeometry
     }
 
     /// <summary>
-    /// Creates sphere geometry from an existing buffer.
+    /// Creates sphere geometry from an existing buffer, which stays owned by the caller.
     /// </summary>
     /// <param name="device">Embree device</param>
     /// <param name="pointBuffer">Point buffer</param>
-    /// <param name="offset">Offset in buffer (in bytes)</param>
+    /// <param name="offset">Index of the first point used</param>
     /// <param name="count">Number of points</param>
     /// <param name="quality">Build quality</param>
+    /// <exception cref="ArgumentOutOfRangeException">A range lies outside its buffer.</exception>
     public SphereGeometry(Device device, EmbreeBuffer<Point> pointBuffer, int offset, int count, RTCBuildQuality quality)
         : base(device, RTCGeometryType.SpherePoint, quality)
     {
-        EmbreeAPI.rtcRetainBuffer(pointBuffer.Handle);
-        device.CheckError("SphereGeometry.rtcRetainBuffer");
+        pointBuffer.ValidateRange(offset, count, nameof(offset));
+        m_callerOwnsBuffers = true;
 
         m_points = pointBuffer;
         m_pointCount = count;
+        m_offset = offset;
 
         // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
         // The primitive count is determined by the buffer count parameter.
 
         // Point vertex buffer (FLOAT4 = x, y, z, radius)
         EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
-            m_points.Handle, (nuint)offset, (nuint)(sizeof(float) * 4), (nuint)count);
+            m_points.Handle, (nuint)offset * (nuint)(sizeof(float) * 4), (nuint)(sizeof(float) * 4), (nuint)count);
         device.CheckError("SphereGeometry.rtcSetGeometryBuffer(Vertex)");
 
         // Enable geometry before commit
@@ -93,7 +97,7 @@ public class SphereGeometry : EmbreeGeometry
         if (points.Length != m_pointCount)
             throw new ArgumentException($"Point count ({points.Length}) does not match original count ({m_pointCount})", nameof(points));
         var span = points.Span;
-        var ptr = m_points.GetDataPointer();
+        var ptr = (m_points.GetDataPointer() + m_offset);
         for (int i = 0; i < span.Length; i++)
         {
             ptr[i] = span[i];
@@ -109,7 +113,7 @@ public class SphereGeometry : EmbreeGeometry
         ThrowIfDisposed();
         if (points.Length != m_pointCount)
             throw new ArgumentException($"Point count ({points.Length}) does not match original count ({m_pointCount})", nameof(points));
-        var ptr = m_points.GetDataPointer();
+        var ptr = (m_points.GetDataPointer() + m_offset);
         for (int i = 0; i < points.Length; i++)
         {
             ptr[i] = points[i];
@@ -123,13 +127,13 @@ public class SphereGeometry : EmbreeGeometry
     public unsafe Point* GetPointDataPointer()
     {
         ThrowIfDisposed();
-        return m_points.GetDataPointer();
+        return (m_points.GetDataPointer() + m_offset);
     }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !m_callerOwnsBuffers)
         {
             m_points.Dispose();
         }
