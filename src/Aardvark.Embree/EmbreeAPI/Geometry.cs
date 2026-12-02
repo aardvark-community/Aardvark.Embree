@@ -197,8 +197,19 @@ public partial class EmbreeAPI
     /// <summary>
 		/// Sets the transformation quaternion of an instance for the specified time step.
 		/// </summary>
-    [DllImport("embree4")]
-		public static extern void rtcSetGeometryTransformQuaternion(IntPtr geometry, uint timeStep, ref RTCQuaternionDecomposition qd);
+		/// <param name="geometry">The instance geometry.</param>
+		/// <param name="timeStep">The time step to set.</param>
+		/// <param name="qd">The decomposition; native declares it RTC_ALIGN(16), so the pointer must be 16-byte aligned.</param>
+		/// <exception cref="ArgumentNullException"><paramref name="qd"/> is null.</exception>
+		/// <exception cref="InvalidOperationException"><paramref name="qd"/> is not 16-byte aligned.</exception>
+		public static unsafe void rtcSetGeometryTransformQuaternion(IntPtr geometry, uint timeStep, RTCQuaternionDecomposition* qd)
+		{
+			EmbreeMemory.ValidateQuaternionDecompositionAlignment((IntPtr)qd, nameof(rtcSetGeometryTransformQuaternion));
+			SetGeometryTransformQuaternion(geometry, timeStep, qd);
+		}
+
+    [DllImport("embree4", EntryPoint = "rtcSetGeometryTransformQuaternion")]
+		private static unsafe extern void SetGeometryTransformQuaternion(IntPtr geometry, uint timeStep, RTCQuaternionDecomposition* qd);
 
     /// <summary>
 		/// Returns the interpolated transformation of an instance for the specified time.

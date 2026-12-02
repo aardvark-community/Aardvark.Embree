@@ -142,6 +142,14 @@ public static class EmbreeMemory
     }
 
     /// <summary>
+    /// Validates that an RTCQuaternionDecomposition pointer meets the 16-byte alignment requirement.
+    /// </summary>
+    public static void ValidateQuaternionDecompositionAlignment(IntPtr decompositionPtr, string context = null)
+    {
+        ValidateAlignment(decompositionPtr, 16, "RTCQuaternionDecomposition", context);
+    }
+
+    /// <summary>
     /// Validates that a heap-allocated RTCBuildPrimitive pointer meets the 32-byte alignment requirement.
     /// </summary>
     public static void ValidateBuildPrimitiveAlignment(IntPtr primitivesPtr, string context = null)

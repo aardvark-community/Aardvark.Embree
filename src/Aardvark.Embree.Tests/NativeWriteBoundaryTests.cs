@@ -239,17 +239,35 @@ public unsafe class NativeWriteBoundaryTests
         Assert.False(device.CheckError("guarded instanced point query"));
     }
 
+    private static RTCQuaternionDecomposition* AlignedDecomposition(byte* buffer) =>
+        (RTCQuaternionDecomposition*)(((nuint)buffer + 15u) & ~(nuint)15u);
+
     [Fact]
-    public void NativeQuaternionTransform_ReceivesDecompositionByReference()
+    public void NativeQuaternionTransform_RejectsMisalignedDecomposition()
     {
         using var device = new Device();
         using var geometry = Triangle(device);
         using var instance = new InstanceGeometry(device, geometry, Affine3f.Identity);
-        var decomposition = new RTCQuaternionDecomposition
+        var buffer = stackalloc byte[sizeof(RTCQuaternionDecomposition) + 32];
+        var misaligned = (RTCQuaternionDecomposition*)((byte*)AlignedDecomposition(buffer) + 4);
+        var handle = instance.Handle;
+        Assert.Throws<InvalidOperationException>(() => EmbreeAPI.rtcSetGeometryTransformQuaternion(handle, 0, misaligned));
+        Assert.False(device.CheckError("rejected misaligned quaternion decomposition"));
+    }
+
+    [Fact]
+    public void NativeQuaternionTransform_ReceivesAlignedDecompositionPointer()
+    {
+        using var device = new Device();
+        using var geometry = Triangle(device);
+        using var instance = new InstanceGeometry(device, geometry, Affine3f.Identity);
+        var buffer = stackalloc byte[sizeof(RTCQuaternionDecomposition) + 15];
+        var decomposition = AlignedDecomposition(buffer);
+        *decomposition = new RTCQuaternionDecomposition
         {
             scale = new V3f(1, 1, 1), quaterinion = new V4f(1, 0, 0, 0), translation = new V3f(2, 0, 0),
         };
-        EmbreeAPI.rtcSetGeometryTransformQuaternion(instance.Handle, 0, ref decomposition);
+        EmbreeAPI.rtcSetGeometryTransformQuaternion(instance.Handle, 0, decomposition);
         instance.Commit();
         using var scene = new Scene(device, RTCBuildQuality.High, false);
         scene.AttachGeometry(instance);
