@@ -2,46 +2,57 @@
 
 Validation recorded on December 2, 2026 for Aardvark.Embree 0.5.0.
 
-All four GitHub Actions pull-request workflows passed for commit [a8d273a](https://github.com/aardvark-community/Aardvark.Embree/commit/a8d273a), which contains the fixes from the PR review: [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46878218612), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46878218522), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46878218590), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46878218395). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings. No test run logged an Embree error; `Device.CheckError` throws for every Embree error.
+All four GitHub Actions pull-request workflows passed for commit [d09d680](https://github.com/aardvark-community/Aardvark.Embree/commit/d09d680), which contains the fixes from the PR review and builds with the .NET 10 SDK (10.0.404 on every runner): [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356254), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356840), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356357), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356098). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings. No test run logged an Embree error; `Device.CheckError` throws for every Embree error.
 
 ## Executed checks
 
 | Environment | Main suite | Diagnostic suite | Native contract |
 | --- | --- | --- | --- |
-| Windows x64, .NET 8 (local and CI) | 1,251 passed, 0 skips, 0 failures | 5 passed | 34 structures matched MSVC in both directions; every `[DllImport]` resolved |
-| Linux x64, .NET 8 (CI) | 1,251 passed, 0 skips, 0 failures | 5 passed | 34 structures matched GCC in both directions; every `[DllImport]` resolved |
-| macOS 15 x64, .NET 8 (CI) | 1,251 passed, 0 skips, 0 failures | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
-| macOS 15 ARM64, .NET 8 (CI) | 1,232 passed, 0 skips, 0 failures; 19 cases excluded by existing filters | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
+| Windows x64, .NET 10 (local and CI) | 1,248 passed, 0 skips, 0 failures | 5 passed | 34 structures matched MSVC in both directions; every `[DllImport]` resolved |
+| Linux x64, .NET 10 (CI) | 1,248 passed, 0 skips, 0 failures | 5 passed | 34 structures matched GCC in both directions; every `[DllImport]` resolved |
+| macOS 15 x64, .NET 10 (CI) | 1,248 passed, 0 skips, 0 failures | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
+| macOS 15 ARM64, .NET 10 (CI) | 1,229 passed, 0 skips, 0 failures; 19 cases excluded by existing filters | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
 
 "Both directions" means every public managed field offset equals the native `offsetof`, and every native field lies inside a public managed field. No test is skipped. `DirectPInvoke_InstanceArray_SetSharedBuffer`, previously skipped as crashing on Linux, passes on all four platforms; the crash came from a shared transform buffer that was not 16-byte aligned (see below).
 
 The five diagnostic tests return early on non-macOS platforms, so their passing status on Windows and Linux does not validate their macOS-specific paths. Both macOS jobs passed them. No new test exclusions were added; the existing macOS ARM64 `Infinite` and `FlatBSpline` filters excluded 19 cases.
 
-The Windows Release build of commit ce28dd2 passed all 86 focused native-contract, export and native-write checks (`StructSizeValidationTests`, `NativeExportTests`, `NativeWriteBoundaryTests`); those test classes are unchanged since. All eight examples in `Aardvark.Embree.Examples` ran without an exception on Windows.
+The Windows Release build of commit ce28dd2 passed all 86 focused native-contract, export and native-write checks (`StructSizeValidationTests`, `NativeExportTests`, `NativeWriteBoundaryTests`); those test classes are unchanged since. At commit d09d680, all eight examples in `Aardvark.Embree.Examples` ran without an exception on Windows.
 
 ## Measured managed coverage
 
 | Platform | Lines covered | Branches covered |
 | --- | --- | --- |
-| Windows x64 | 2,346 / 2,976 (78.83%) | 467 / 704 (66.33%) |
-| Linux x64 | 2,346 / 2,976 (78.83%) | 467 / 704 (66.33%) |
-| macOS x64 | 2,347 / 2,976 (78.86%) | 467 / 704 (66.33%) |
-| macOS ARM64 | 2,343 / 2,976 (78.72%) | 467 / 704 (66.33%) |
+| Windows x64 | 2,346 / 2,976 (78.83%) | 456 / 704 (64.77%) |
+| Linux x64 | 2,346 / 2,976 (78.83%) | 456 / 704 (64.77%) |
+| macOS x64 | 2,347 / 2,976 (78.86%) | 456 / 704 (64.77%) |
+| macOS ARM64 | 2,343 / 2,976 (78.72%) | 456 / 704 (64.77%) |
 
 The collector includes `Aardvark.Embree` and excludes `GeneratedCodeAttribute`. Compiler-generated lambda bodies are not excluded by configuration. Native Embree/TBB code is not instrumented. These are measured baselines, not a 100% coverage claim.
+
+Branch coverage read 467 / 704 with the .NET 8 SDK and coverlet 6. On Windows, the same 1,248 tests on that toolchain also cover 467, so deleting `RenderSimpleTests` cost no coverage. The .NET 10 toolchain counts 11 fewer branches, and none of them is ever executed: 10 are the `disposing == false` paths of `Dispose(bool)`, which no caller takes, and one is `TriangleGeometry.cs:409`, where `timeStep` is never 0.
 
 CI artifacts are attached to the linked runs as `test-results-windows-x64`, `test-results-linux-x64`, `test-results-macos-x64`, and `test-results-macos-arm64`. Result totals and skip names come from their TRX files.
 
 ## Packaging and CI behavior
 
-Repeated on Windows:
-- At commit bdb542b, with aardpack 2.0.6, from a fresh worktree: `dotnet aardpack src/Aardvark.Embree.sln --notag` built the solution (0 warnings, 0 errors) and produced `bin/pack/Aardvark.Embree.0.5.0.nupkg`, with dependency `Aardvark.Base [5.3.19,5.4.0)` and the current release notes. All 21 files in the embedded `native.zip` matched the repository binaries by SHA-256.
-- At commit a1519a8, after updating aardpack and Aardvark.Build to 2.0.7: the same command, run with `--dry-run`, built with 0 warnings and 0 errors and packed version 0.5.0 with the same dependency. The full test suites passed.
-- No publication was performed.
+Repeated on Windows, each from a fresh worktree after `dotnet paket restore`, with `dotnet aardpack src/Aardvark.Embree.sln --notag`:
+- **Commit 0feec4f content** (.NET 10 SDK, aardpack 2.0.7): the Release build had 0 warnings and 0 errors and produced `bin/pack/Aardvark.Embree.0.5.0.nupkg` with dependency `Aardvark.Base [5.3.28,5.4.0)` and the current release notes. All 21 files in the embedded `native.zip` matched the repository binaries by SHA-256.
+- **Commit d09d680**: the same result, with the same dependency.
+- No publication was performed. `publish.yml` was not run; it runs only on pushes to `master` or `embree4`. It also installs .NET 8, because aardpack 2.0.7 is a `net8.0` tool with `rollForward: false`.
 
-aardpack 2.0.6 and 2.0.7 start their build with an empty first `PATH` entry. Embree's `global.json` names SDK `8.0.0`; no SDK folder has exactly that name, so the FAKE library falls back to the bare `dotnet.exe` and prepends its empty directory. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, so the build's `dotnet paket restore` fails with exit code 9009. Unset the variable before running aardpack; a fix is proposed in [aardvark.build#8](https://github.com/aardvark-platform/aardvark.build/pull/8).
+aardpack 2.0.6 and 2.0.7 can start their build with an empty first `PATH` entry. When the FAKE library finds no SDK folder matching the `global.json` version, it falls back to the bare `dotnet.exe` and prepends that file's empty directory. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, and the build's `dotnet paket restore` fails with exit code 9009. Measured on Windows with that variable set:
 
-The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..a8d273a -- libs include` is empty). The following checks were performed at that commit and were not repeated:
+| `global.json` version | Installed SDK folders | aardpack ran | Result |
+| --- | --- | --- | --- |
+| `8.0.0` | none named `8.0.0` | bare `dotnet.exe` | exit 9009 |
+| `10.0.101` | none starting with `10.0.101` | bare `dotnet.exe` | exit 9009 |
+| `10.0.100` (committed) | `10.0.100-preview.6.25358.103` | full path | packed |
+| `10.0.404` | `10.0.404` | full path | packed |
+
+With the committed `10.0.100`, the build only avoids the fallback because a `10.0.100-preview` SDK is installed. Unset the variable before running aardpack; a fix is proposed in [aardvark.build#8](https://github.com/aardvark-platform/aardvark.build/pull/8).
+
+The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..d09d680 -- libs include` is empty). The following checks were performed at that commit and were not repeated:
 
 - All four downloaded CPU distributions matched their published SHA-256 digests; see [native provenance](NATIVE_DEPENDENCIES.md).
 - Loader aliases matched their corresponding versioned libraries.
@@ -49,7 +60,13 @@ The native binaries and headers are unchanged since commit [9e614b3](https://git
 - Fresh package consumers outside the repository passed native version, triangle intersection, and occlusion checks on Windows and Linux with repository library-path variables unset.
 - Fault-injection checks confirmed that a printed passing summary cannot override a nonzero main-suite or diagnostic-suite exit code. Missing TRX, missing coverage, and zero executed tests also fail the runner; a valid successful fixture passes.
 
-The ImageSharp test dependency was removed; restore no longer reports its NU1902/NU1903 vulnerability warnings.
+Dependency changes:
+- **ImageSharp removed.** Restore no longer reports its NU1902/NU1903 vulnerability warnings.
+- **`RenderSimpleTests` and Aardvark.SceneGraph removed**, along with the 37 packages only it pulled in.
+- **Toolchain.** The .NET 10 SDK and paket 12.0.0 replace the .NET 8 SDK and paket 9.0.2.
+- **Aardvark.Base 5.3.28.** Its System.* dependencies are held at 10.0.15. The test projects get Aardvark.Base through the library and use the framework's System.* assemblies.
+
+No project resolves an 11.x package.
 
 ## Review and remaining limits
 
