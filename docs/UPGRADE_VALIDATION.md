@@ -2,16 +2,16 @@
 
 Validation recorded on December 2, 2026 for Aardvark.Embree 0.5.0.
 
-All four GitHub Actions pull-request workflows passed for commit [bfb0265](https://github.com/aardvark-community/Aardvark.Embree/commit/bfb0265), which contains the fixes from the PR review: [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595051), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595302), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595107), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595103). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings.
+All four GitHub Actions pull-request workflows passed for commit [d17a057](https://github.com/aardvark-community/Aardvark.Embree/commit/d17a057), which contains the fixes from the PR review: [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46874163093), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46874162917), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46874163080), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46874162873). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings. No test run logged an Embree error; `Device.CheckError` throws for every Embree error.
 
 ## Executed checks
 
 | Environment | Main suite | Diagnostic suite | Native contract |
 | --- | --- | --- | --- |
-| Windows x64, .NET 8 (local and CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched MSVC in both directions; every `[DllImport]` resolved |
-| Linux x64, .NET 8 (CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched GCC in both directions; every `[DllImport]` resolved |
-| macOS 15 x64, .NET 8 (CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
-| macOS 15 ARM64, .NET 8 (CI) | 1,222 passed, 1 skip, 0 failures; 19 cases excluded by existing filters | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
+| Windows x64, .NET 8 (local and CI) | 1,247 passed, 1 skip, 0 failures | 5 passed | 34 structures matched MSVC in both directions; every `[DllImport]` resolved |
+| Linux x64, .NET 8 (CI) | 1,247 passed, 1 skip, 0 failures | 5 passed | 34 structures matched GCC in both directions; every `[DllImport]` resolved |
+| macOS 15 x64, .NET 8 (CI) | 1,247 passed, 1 skip, 0 failures | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
+| macOS 15 ARM64, .NET 8 (CI) | 1,228 passed, 1 skip, 0 failures; 19 cases excluded by existing filters | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
 
 "Both directions" means every public managed field offset equals the native `offsetof`, and every native field lies inside a public managed field. The skipped test is `DirectPInvoke_InstanceArray_SetSharedBuffer`, recorded as crashing on Linux. Its root cause is not established.
 
@@ -23,10 +23,10 @@ The Windows Release build passed all 86 focused native-contract, export and nati
 
 | Platform | Lines covered | Branches covered |
 | --- | --- | --- |
-| Windows x64 | 2,256 / 2,956 (76.31%) | 462 / 696 (66.37%) |
-| Linux x64 | 2,256 / 2,956 (76.31%) | 462 / 696 (66.37%) |
-| macOS x64 | 2,257 / 2,956 (76.35%) | 462 / 696 (66.37%) |
-| macOS ARM64 | 2,253 / 2,956 (76.21%) | 462 / 696 (66.37%) |
+| Windows x64 | 2,311 / 2,953 (78.25%) | 466 / 704 (66.19%) |
+| Linux x64 | 2,311 / 2,953 (78.25%) | 466 / 704 (66.19%) |
+| macOS x64 | 2,312 / 2,953 (78.29%) | 466 / 704 (66.19%) |
+| macOS ARM64 | 2,308 / 2,953 (78.15%) | 466 / 704 (66.19%) |
 
 The collector includes `Aardvark.Embree` and excludes `GeneratedCodeAttribute`. Compiler-generated lambda bodies are not excluded by configuration. Native Embree/TBB code is not instrumented. These are measured baselines, not a 100% coverage claim.
 
@@ -34,7 +34,7 @@ CI artifacts are attached to the linked runs as `test-results-windows-x64`, `tes
 
 ## Packaging and CI behavior
 
-The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..bfb0265 -- libs include` is empty). The following checks were performed at that commit and were not repeated:
+The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..d17a057 -- libs include` is empty). The following checks were performed at that commit and were not repeated:
 
 - All four downloaded CPU distributions matched their published SHA-256 digests; see [native provenance](NATIVE_DEPENDENCIES.md).
 - All 21 embedded native files matched the repository binaries by SHA-256. Loader aliases matched their corresponding versioned libraries.
@@ -47,7 +47,7 @@ The ImageSharp test dependency was removed; restore no longer reports its NU1902
 
 ## Review and remaining limits
 
-A PR review of commit 9e614b3 reported 15 findings. All were resolved with tests, and the per-finding resolution is recorded in the pull request. Notable corrections:
+A PR review of commit 9e614b3 reported 15 findings. All were resolved; the per-finding resolution, including which changes had no failing-first test, is recorded in the pull request. Notable corrections:
 
 - removal of two bindings without a native export;
 - the `rtcInterpolateN` signature;
@@ -55,9 +55,11 @@ A PR review of commit 9e614b3 reported 15 findings. All were resolved with tests
 - argument filters in instanced packet queries;
 - loss of collision results under Embree's parallel callbacks.
 
+Two problems found during that work were also fixed:
+- **Buffer offsets.** Geometry constructors over existing buffers mixed byte and element offsets, ignored the offset in updates, and disposed the caller's buffers. They now take element offsets, validate ranges, apply the offset, and leave the buffers to the caller.
+- **Logged errors.** `Device.CheckError` logged InvalidArgument and InvalidOperation instead of throwing. It now throws for every error, and the suite runs without a single Embree error.
+
 Remaining limits:
-- **Buffer offsets.** The offset parameters of the buffer-based geometry constructors are inconsistent (byte versus element offsets).
-- **Logged errors.** `Device.CheckError` logs, rather than throws, `InvalidOperation` and `InvalidArgument` errors; two tests trigger such errors and still pass.
 - **One skip.** The skipped shared-buffer instance-array diagnostic remains.
 - **Windows-only measurements.** Exported names, collision pair semantics and scalar filter behaviour were measured on Windows x64. The tests that encode them passed on all four platforms.
 
