@@ -1,7 +1,9 @@
 param(
     [string] $Configuration = 'Debug',
     [string] $ResultsDirectory = 'TestResults',
-    [string] $Filter = ''
+    [string] $Filter = '',
+    [ValidateSet('Aardvark.Embree.Tests', 'Aardvark.Embree.Diagnostics.Tests')]
+    [string[]] $Project = @('Aardvark.Embree.Tests', 'Aardvark.Embree.Diagnostics.Tests')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,44 +13,44 @@ if (![System.IO.Path]::IsPathRooted($ResultsDirectory)) {
     $ResultsDirectory = Join-Path $repository $ResultsDirectory
 }
 $failed = $false
-foreach ($project in @('Aardvark.Embree.Tests', 'Aardvark.Embree.Diagnostics.Tests')) {
-    $results = Join-Path $ResultsDirectory $project
+foreach ($testProject in $Project) {
+    $results = Join-Path $ResultsDirectory $testProject
     New-Item -ItemType Directory -Force -Path $results | Out-Null
     $trxPath = Join-Path $results 'tests.trx'
     if (Test-Path -LiteralPath $trxPath) { Remove-Item -LiteralPath $trxPath }
-    if ($project -eq 'Aardvark.Embree.Tests') {
+    if ($testProject -eq 'Aardvark.Embree.Tests') {
         foreach ($oldReport in (Get-ChildItem -LiteralPath $results -Filter 'coverage.cobertura.xml' -Recurse)) {
             Remove-Item -LiteralPath $oldReport.FullName
         }
     }
-    $arguments = @('test', (Join-Path $repository "src/$project/$project.csproj"),
+    $arguments = @('test', (Join-Path $repository "src/$testProject/$testProject.csproj"),
         '--no-build', '--configuration', $Configuration,
         '--results-directory', $results, '--logger', 'trx;LogFileName=tests.trx',
         '--logger', 'console;verbosity=normal')
     if ($Filter) { $arguments += @('--filter', $Filter) }
-    if ($project -eq 'Aardvark.Embree.Tests') {
+    if ($testProject -eq 'Aardvark.Embree.Tests') {
         $arguments += @('--collect', 'XPlat Code Coverage', '--settings', (Join-Path $repository 'coverage.runsettings'))
     }
     & dotnet @arguments
     $testExitCode = $LASTEXITCODE
     if ($testExitCode -ne 0) {
-        Write-Warning "$project failed or aborted (exit $testExitCode)."
+        Write-Warning "$testProject failed or aborted (exit $testExitCode)."
         $failed = $true
     }
     if (!(Test-Path -LiteralPath $trxPath)) {
-        Write-Warning "$project did not produce test results."
+        Write-Warning "$testProject did not produce test results."
         $failed = $true
         continue
     }
     [xml] $trx = Get-Content -LiteralPath $trxPath -Raw
     $counts = $trx.TestRun.ResultSummary.Counters
     $skipped = @($trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'NotExecuted' })
-    Write-Output "$project results: total=$($counts.total), executed=$($counts.executed), passed=$($counts.passed), failed=$($counts.failed), skipped=$($skipped.Count)"
+    Write-Output "$testProject results: total=$($counts.total), executed=$($counts.executed), passed=$($counts.passed), failed=$($counts.failed), skipped=$($skipped.Count)"
     foreach ($test in $skipped) { Write-Output "  Skipped: $($test.testName) $($test.Output.StdOut)" }
     if ([int]$counts.executed -eq 0 -or [int]$counts.failed -ne 0 -or $trx.TestRun.ResultSummary.outcome -ne 'Completed') {
         $failed = $true
     }
-    if ($project -eq 'Aardvark.Embree.Tests') {
+    if ($testProject -eq 'Aardvark.Embree.Tests') {
         $reports = @(Get-ChildItem -LiteralPath $results -Filter 'coverage.cobertura.xml' -Recurse)
         if ($reports.Count -eq 0) {
             Write-Warning 'Managed coverage report is missing.'
