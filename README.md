@@ -845,7 +845,7 @@ Zero allocation, zero copy, direct CPU cache access.
 - `Version` - Embree version
 - `ThreadCount` - Number of threads
 - `RayMaskSupported`, `FilterFunctionSupported` - Feature flags
-- `CheckError(string msg)` - Check for Embree errors with detailed messages
+- `CheckError(string msg)` - Reads and clears the calling thread's pending Embree error and throws (`ArgumentException` for invalid arguments, `InvalidOperationException` for invalid operations, `OutOfMemoryException`, `NotSupportedException`, `OperationCanceledException`)
 - `GetErrorString(RTCDeviceError error)` - Convert error code to string (static)
 - `SetMemoryMonitorFunction(Func<long, bool, bool> callback)` - Track memory allocations/deallocations
 - `SetErrorFunction(Action<RTCDeviceError, string> callback)` - Custom error handling
@@ -898,8 +898,9 @@ Zero allocation, zero copy, direct CPU cache access.
 - `UserGeometry(Device, uint primitiveCount, RTCBoundsFunction, RTCIntersectFunction, RTCOccludedFunction = null, object userData = null, RTCBuildQuality = Medium)` - Custom geometry
 
 ### Buffers
-- `EmbreeBuffer<T>.Create(Device, ReadOnlyMemory<T>)` - Geometry data buffer
-- `Update(ReadOnlyMemory<T>)` / `Update(ReadOnlySpan<T>)` - Update buffer contents
+- `EmbreeBuffer.Create(Device, ReadOnlyMemory<T> / T[] / ReadOnlySpan<T>)` - Geometry data buffer; `Count` is its element count
+- `Update(ReadOnlySpan<T>)` - Replace the buffer contents (same element count)
+- Geometry constructors that take existing buffers (`TriangleGeometry`, `QuadGeometry`, `GridGeometry`, `SphereGeometry`, `DiscGeometry`, `OrientedDiscGeometry`) take offsets and counts in elements of each buffer, reject ranges outside the buffer, and leave the buffers owned by the caller; several geometries can share one buffer
 - `GetDataPointer()` - Direct pointer access for advanced scenarios
 
 ### Interpolation

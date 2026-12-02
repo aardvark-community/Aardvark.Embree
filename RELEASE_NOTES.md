@@ -7,6 +7,8 @@
 - GetClosestPoint supports InstanceGeometry and InstanceArray of triangle meshes, honours maxRadius, and reports InstanceId/InstancePrimitiveId
 - RayHit reports InstancePrimitiveId; InstanceGeometry enables argument filters inside its scene
 - Scene.Collide accepts only user geometry, rejects uncommitted scenes, serializes callbacks (results were lost under Embree's parallel traversal) and rethrows callback exceptions; collision tests enabled
+- Device.CheckError throws for every Embree error instead of logging InvalidArgument/InvalidOperation; Scene.Bounds throws for uncommitted scenes
+- geometry constructors over existing buffers take element offsets, validate ranges, apply the offset in updates, and leave buffers owned by the caller
 - remove the ImageSharp test dependency (NU1902/NU1903 vulnerability warnings); build executable projects into separate output directories
 - enforce test exit codes in CI and publish test results and measured managed coverage
 - align version, migration, testing, README and native dependency documentation with the code
