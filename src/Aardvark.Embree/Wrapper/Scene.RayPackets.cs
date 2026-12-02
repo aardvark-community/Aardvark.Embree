@@ -109,6 +109,7 @@ public partial class Scene
                         results[i].PrimitiveId = rayHitPtr->hit.primID[i];
                         results[i].GeometryId = rayHitPtr->hit.geomID[i];
                         results[i].InstanceId = rayHitPtr->hit.instID[i];
+                        results[i].InstancePrimitiveId = rayHitPtr->hit.instPrimID[i];
                     }
                     else
                     {
@@ -119,6 +120,7 @@ public partial class Scene
                         results[i].PrimitiveId = RTC_INVALID_GEOMETRY_ID;
                         results[i].GeometryId = RTC_INVALID_GEOMETRY_ID;
                         results[i].InstanceId = RTC_INVALID_GEOMETRY_ID;
+                        results[i].InstancePrimitiveId = RTC_INVALID_GEOMETRY_ID;
                     }
                 }
             }
@@ -363,6 +365,7 @@ public partial class Scene
                         results[i].PrimitiveId = rayHitPtr->hit.primID[i];
                         results[i].GeometryId = rayHitPtr->hit.geomID[i];
                         results[i].InstanceId = rayHitPtr->hit.instID[i];
+                        results[i].InstancePrimitiveId = rayHitPtr->hit.instPrimID[i];
                     }
                     else
                     {
@@ -373,6 +376,7 @@ public partial class Scene
                         results[i].PrimitiveId = RTC_INVALID_GEOMETRY_ID;
                         results[i].GeometryId = RTC_INVALID_GEOMETRY_ID;
                         results[i].InstanceId = RTC_INVALID_GEOMETRY_ID;
+                        results[i].InstancePrimitiveId = RTC_INVALID_GEOMETRY_ID;
                     }
                 }
             }
@@ -617,6 +621,7 @@ public partial class Scene
                         results[i].PrimitiveId = rayHitPtr->hit.primID[i];
                         results[i].GeometryId = rayHitPtr->hit.geomID[i];
                         results[i].InstanceId = rayHitPtr->hit.instID[i];
+                        results[i].InstancePrimitiveId = rayHitPtr->hit.instPrimID[i];
                     }
                     else
                     {
@@ -627,6 +632,7 @@ public partial class Scene
                         results[i].PrimitiveId = RTC_INVALID_GEOMETRY_ID;
                         results[i].GeometryId = RTC_INVALID_GEOMETRY_ID;
                         results[i].InstanceId = RTC_INVALID_GEOMETRY_ID;
+                        results[i].InstancePrimitiveId = RTC_INVALID_GEOMETRY_ID;
                     }
                 }
             }

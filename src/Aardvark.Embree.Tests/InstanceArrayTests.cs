@@ -743,4 +743,62 @@ public class InstanceArrayTests
         instanceArray.SetIndexBuffer(sceneIndices);
         instanceArray.Commit();
     }
+
+    [Fact]
+    public void InstanceArray_RayHits_ReportInstancePrimitiveId()
+    {
+        const uint invalid = 0xFFFFFFFF;
+        using var device = new Device();
+        var indices = new[] { 0, 1, 2 };
+        using var instanced = new TriangleGeometry(device,
+            new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) }, indices, RTCBuildQuality.High);
+        using var direct = new TriangleGeometry(device,
+            new[] { new V3f(10, 0, 0), new V3f(11, 0, 0), new V3f(10, 1, 0) }, indices, RTCBuildQuality.High);
+        using var child = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        child.AttachGeometry(instanced);
+        child.Commit();
+        using var array = new InstanceArray(device, child, 2);
+        array.SetTransformBuffer(new[] { Affine3f.Identity, Affine3f.Translation(2, 0, 0) });
+        array.Commit();
+        using var scene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        var arrayId = scene.AttachGeometry(array);
+        scene.AttachGeometry(direct);
+        scene.Commit();
+
+        // Cases: array element 0, array element 1, directly attached triangle, miss.
+        var xs = new[] { 0.25f, 2.25f, 10.25f, 20.25f };
+        var expectedInstanceId = new[] { arrayId, arrayId, invalid, invalid };
+        var expectedInstancePrimitiveId = new[] { 0u, 1u, invalid, invalid };
+        var direction = new V3f(0, 0, -1);
+
+        for (int c = 0; c < 3; c++)
+        {
+            var hit = new RayHit();
+            Assert.True(scene.Intersect(new V3f(xs[c], 0.25f, 1), direction, ref hit));
+            Assert.Equal(expectedInstanceId[c], hit.InstanceId);
+            Assert.Equal(expectedInstancePrimitiveId[c], hit.InstancePrimitiveId);
+        }
+
+        foreach (var width in new[] { 4, 8, 16 })
+        {
+            var origins = new V3f[width];
+            var directions = new V3f[width];
+            for (int i = 0; i < width; i++)
+            {
+                origins[i] = new V3f(xs[i % 4], 0.25f, 1);
+                directions[i] = direction;
+            }
+            var hits = width switch
+            {
+                4 => scene.Intersect4(origins, directions),
+                8 => scene.Intersect8(origins, directions),
+                _ => scene.Intersect16(origins, directions),
+            };
+            for (int i = 0; i < width; i++)
+            {
+                Assert.Equal(expectedInstanceId[i % 4], hits[i].InstanceId);
+                Assert.Equal(expectedInstancePrimitiveId[i % 4], hits[i].InstancePrimitiveId);
+            }
+        }
+    }
 }

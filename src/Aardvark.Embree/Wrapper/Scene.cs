@@ -40,6 +40,12 @@ public struct RayHit
     /// Gets or sets the instance ID for instanced geometries.
     /// </summary>
     public uint InstanceId;
+
+    /// <summary>
+    /// Gets or sets the index of the hit element within an <see cref="InstanceArray"/>.
+    /// 0xFFFFFFFF for geometry attached directly to the scene and for packet lanes without a hit.
+    /// </summary>
+    public uint InstancePrimitiveId;
 }
 
 /// <summary>
@@ -525,6 +531,7 @@ public partial class Scene : IDisposable
                     hit.PrimitiveId = rayHitPtr->hit.primID;
                     hit.GeometryId = rayHitPtr->hit.geomID;
                     hit.InstanceId = rayHitPtr->hit.instID_0;
+                    hit.InstancePrimitiveId = rayHitPtr->hit.instPrimID_0;
 
                     return true;
                 }
