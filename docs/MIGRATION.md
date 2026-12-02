@@ -1,4 +1,41 @@
-# Migration Guide: Embree 3.x to Embree 4.x
+# Migration Guide
+
+## Aardvark.Embree 0.4.x to 0.5.0
+
+Version 0.5.0 updates the bundled CPU runtime from Embree 4.4.0 to 4.5.0 on all four supported platforms. High-level scene and geometry method signatures remain unchanged. Direct P/Invoke callers must rebuild because this release corrects existing binding mismatches; these fields were already present in native Embree 4.4.0.
+
+### Native layouts
+
+The shipped configuration uses one instance level, instance arrays enabled, and minimum-width support disabled. Sizes below include native trailing padding.
+
+| Type | Previous managed size | Correct size |
+| --- | ---: | ---: |
+| `RTCHit` | 32 | 48 |
+| `RTCRayHit` | 80 | 96 |
+| `RTCPointQuery` | 20 | 32 |
+| `RTCPointQueryContext` | 136 | 144 |
+| `RTCRayQueryContext` | 24 | 8 |
+| `RTCPointQueryFunctionArguments` | 40 | 48 |
+
+`RTCHit.instPrimID_0` identifies the element hit within an instance array. `RTCPointQueryContext` and `RTCRayQueryContext` also expose `instPrimID`. Point-query `instStackSize` moves from offset 132 to 136. Allocate buffers using the updated types and satisfy their alignment requirements; specifying a managed struct size does not align its address.
+
+Initialize contexts with `EmbreeAPI.rtcInitRayQueryContext(ref context)` or `EmbreeAPI.rtcInitPointQueryContext(ref context)`. These mirror Embree's inline initialization of instance IDs and stack state.
+
+`RTCRayQueryContext` now contains only instance tracking fields. Put flags and filter pointers in `RTCIntersectArguments` or `RTCOccludedArguments`. `None` and `Incoherent` both equal zero; `Coherent` is `1 << 16`. Set `InvokeArgumentFilter` when supplying an argument filter, and keep its delegate alive for the native call. The minimum-width feature is disabled in the distributed binaries.
+
+### Signatures and callbacks
+
+- Use the pointer-based `rtcPointQuery4/8/16` overloads, with an aligned validity-mask array, query and context pointers, and an array of per-lane user pointers. The unsafe by-value overloads have been removed.
+- Pass the quaternion decomposition by `ref` to `rtcSetGeometryTransformQuaternion`.
+- Pass both argument structures by `ref` to `rtcInvokeIntersectFilterFromGeometry` and `rtcInvokeOccludedFilterFromGeometry`.
+- Collision callbacks receive a `uint` count, matching native `unsigned int`, rather than `UIntPtr`.
+- Point-query, memory-monitor, and progress callbacks explicitly marshal C++ booleans as one byte. Apply the same convention to custom delegate declarations.
+
+Point-query return values report whether a callback reduced the query radius; a false return does not necessarily mean that no callback ran or no geometry was visited.
+
+See [native dependencies](NATIVE_DEPENDENCIES.md) for runtime provenance and [test instructions](../src/Aardvark.Embree.Tests/README.md) for independent layout and coverage checks.
+
+## Historical migration: Embree 3.x to Embree 4.x
 
 Upgrade path from Aardvark.Embree 0.3.x (Embree 3.x) to 0.4.0+ (Embree 4.4.0).
 
@@ -8,7 +45,7 @@ Breaking changes:
 - `ClosestPointInfo.DistanceSquared` changed from `double` to `float`
 - `rtcSetGeometryPrimitiveCount` removed
 - Enum spelling corrections (Unknow→Unknown, InvaildOperation→InvalidOperation, etc.)
-- Instance geometry requires `RTCRayQueryFlags.None` instead of `Incoherent`
+- `RTCRayQueryFlags.None` and `Incoherent` both have native value zero
 
 New features:
 - Motion blur (time-varying geometry)

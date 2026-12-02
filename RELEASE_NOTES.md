@@ -1,3 +1,10 @@
+### 0.5.0
+- upgrade bundled CPU libraries and headers to Embree 4.5.0 on Windows x64, Linux x64, and macOS x64/ARM64
+- correct public interop layouts, ray flags, callback marshaling, and pointer-based signatures; direct P/Invoke callers must rebuild and follow the migration guide
+- verify managed layouts against a compiled native probe and exercise native writes with guarded buffers
+- enforce test exit codes in CI and publish test results and measured managed coverage
+- align version, migration, testing, and native dependency documentation
+
 ### 0.4.2
 - enforce Embree alignment requirements across ray/hit, point query, and BVH APIs
 - add alignment validation helpers and tests

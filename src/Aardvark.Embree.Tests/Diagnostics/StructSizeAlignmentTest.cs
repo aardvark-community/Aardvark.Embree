@@ -34,7 +34,7 @@ public class StructSizeAlignmentTest
 
         output.WriteLine("RTCHit4:");
         output.WriteLine($"  Size: {hit4Size} bytes");
-        output.WriteLine($"  Expected: 128 bytes (8 arrays * 4 elements * 4 bytes)");
+        output.WriteLine($"  Expected: 144 bytes (9 arrays * 4 elements * 4 bytes)");
         output.WriteLine($"  StructLayout: {Attribute.IsDefined(typeof(RTCHit4), typeof(StructLayoutAttribute))}");
         output.WriteLine("");
 
@@ -58,7 +58,7 @@ public class StructSizeAlignmentTest
 
         output.WriteLine("RTCHit8:");
         output.WriteLine($"  Size: {hit8Size} bytes");
-        output.WriteLine($"  Expected: 256 bytes (8 arrays * 8 elements * 4 bytes)");
+        output.WriteLine($"  Expected: 288 bytes (9 arrays * 8 elements * 4 bytes)");
         output.WriteLine($"  StructLayout: {Attribute.IsDefined(typeof(RTCHit8), typeof(StructLayoutAttribute))}");
         output.WriteLine("");
 
@@ -114,7 +114,7 @@ public class StructSizeAlignmentTest
     [Fact]
     public unsafe void CheckRTCPointQueryStructs()
     {
-        // These structs are missing StructLayout attributes!
+        // Verify the packet point-query layouts.
         output.WriteLine("Point Query Struct Analysis");
         output.WriteLine("===========================\n");
 

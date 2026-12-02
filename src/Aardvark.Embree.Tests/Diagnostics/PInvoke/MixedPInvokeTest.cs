@@ -28,7 +28,7 @@ namespace Aardvark.Embree.Tests;
 /// Key finding: Direct P/Invoke instance + Scene.Intersect() = FAIL
 /// This isolated the bug to Scene.Intersect() implementation.
 ///
-/// Bug found: Scene.Intersect() was using wrong RTCRayQueryFlags.
+/// The historical flag attribution was unverified; native flag values are checked by the 0.5.0 probe.
 ///
 /// See also:
 /// - DirectPInvokeInstanceTest.cs for fully working P/Invoke test

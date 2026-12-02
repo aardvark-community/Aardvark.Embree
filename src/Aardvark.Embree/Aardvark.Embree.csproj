@@ -5,10 +5,10 @@
     <LangVersion>12</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Aardvark.Embree</PackageId>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Authors>Aardvark Platform Team</Authors>
     <Company>Aardvark Platform</Company>
-    <Description>.NET bindings for Intel Embree 4 ray tracing kernels. Provides high-performance ray-scene intersection with cross-platform native libraries included (Windows, Linux, macOS).</Description>
+    <Description>.NET bindings for Intel Embree 4.5.0 CPU ray tracing kernels, with native libraries for Windows x64, Linux x64, and macOS x64/ARM64.</Description>
     <PackageTags>embree;raytracing;ray-tracing;rendering;3d;graphics;native;interop;bvh;intersection</PackageTags>
     <PackageProjectUrl>https://github.com/aardvark-community/aardvark.embree</PackageProjectUrl>
     <RepositoryUrl>https://github.com/aardvark-community/aardvark.embree</RepositoryUrl>

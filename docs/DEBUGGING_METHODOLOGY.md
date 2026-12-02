@@ -12,8 +12,9 @@ Use it alongside the diagnostics tests under `src/Aardvark.Embree.Tests/Diagnost
 - Check that the Embree and TBB binaries in `libs/Native/Aardvark.Embree/...` match your platform.
 
 ## 3) Validate struct layouts
-- Run the struct layout tests (e.g. `StructSize*`, `Alignment*`) to confirm packing/size.
-- Compare against Embree headers in `include/embree4`.
+- Run `dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter FullyQualifiedName~StructSizeValidationTests`. The build compiles a C++ probe and compares managed sizes and every public field offset with native `sizeof`/`offsetof`.
+- Use the matching Embree headers in `include/embree4`; never derive the expected native layout solely from the C# declaration. CMake and a platform C++ compiler are required.
+- Run `NativeWriteBoundaryTests` to check guards after actual native intersections and point queries. Managed initialization alone cannot validate native writes.
 - Heap-allocated Embree structs must be aligned to Embree requirements. Use `EmbreeMemory.AllocRayHit` and `EmbreeMemory.ValidateRayHitAlignment` for `RTCRayHit`. For ray packets, use `ValidateRayHit4Alignment`, `ValidateRayHit8Alignment`, and `ValidateRayHit16Alignment`. For point queries and BVH primitives, use `ValidatePointQuery*Alignment` and `ValidateBuildPrimitiveAlignment`.
 
 ## 4) Validate buffers and formats
@@ -27,6 +28,11 @@ Use it alongside the diagnostics tests under `src/Aardvark.Embree.Tests/Diagnost
 ## 6) Add a regression test
 - Add a focused test in `src/Aardvark.Embree.Tests` that fails without the fix.
 - Keep it deterministic and fast; avoid multi-threaded flakiness where possible.
+
+## 7) Check the full run and its evidence
+- Run `pwsh -File scripts/Test.ps1` after building the solution. A nonzero test-command exit code, missing results, or aborted run fails validation even if earlier tests passed.
+- Inspect per-project TRX results and the managed Cobertura report in `TestResults`. API availability, test pass rate, managed coverage, and native ABI validation measure different things.
+- Treat timing-sensitive crashes as unresolved until the cause is established. Crash diagnostics and isolated passing runs do not establish memory safety or identify TBB as the cause.
 
 ## References
 - Diagnostics README: `src/Aardvark.Embree.Tests/Diagnostics/README.md`

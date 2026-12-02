@@ -23,7 +23,7 @@ namespace Aardvark.Embree.Tests;
 /// This test PASSED while wrapper tests FAILED, proving the bug was in Scene.Intersect()
 /// wrapper method, not in P/Invoke bindings or InstanceGeometry class.
 ///
-/// Bug found: Scene.Intersect() was using RTCRayQueryFlags.Incoherent instead of None.
+/// Historical flag attribution was incorrect: None and Incoherent both have native value zero.
 ///
 /// See also:
 /// - docs/DEBUGGING_METHODOLOGY.md for multi-layer debugging strategy

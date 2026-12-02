@@ -1,4 +1,4 @@
-﻿using Aardvark.Base;
+using Aardvark.Base;
 using System;
 using System.Runtime.InteropServices;
 
@@ -269,7 +269,7 @@ public class Device : IDisposable
     /// Gets the Embree API version.
     /// </summary>
     /// <remarks>
-    /// Returns the version of the Embree library loaded by this device (e.g., 4.4.0).
+    /// Returns the version of the Embree library loaded by this device (e.g., 4.5.0).
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown if the device has been disposed.</exception>
     public Version Version

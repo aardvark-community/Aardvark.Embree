@@ -10,6 +10,8 @@ public class DetailedStructLayoutTest
     [Fact]
     public void PrintDetailedStructLayout()
     {
+        Assert.Equal(NativeContract.Value("sizeof.RTCHit"), Marshal.SizeOf<RTCHit>());
+        Assert.Equal(NativeContract.Value("sizeof.RTCRayHit"), Marshal.SizeOf<RTCRayHit>());
         Console.WriteLine("=== RTCRay layout ===");
         Console.WriteLine($"Size: {Marshal.SizeOf<RTCRay>()} bytes");
         unsafe
@@ -54,10 +56,10 @@ public class DetailedStructLayoutTest
         Console.WriteLine("  org_x..org_z, tnear: 0-15 (4 floats)");
         Console.WriteLine("  dir_x..dir_z, time: 16-31 (4 floats)");
         Console.WriteLine("  tfar, mask, id, flags: 32-47 (4 values)");
-        Console.WriteLine("\nRTCHit: 32 bytes");
+        Console.WriteLine("\nRTCHit: 48 bytes");
         Console.WriteLine("  Ng_x, Ng_y, Ng_z: 0-11 (3 floats)");
         Console.WriteLine("  u, v: 12-19 (2 floats)");
         Console.WriteLine("  primID, geomID, instID[0]: 20-31 (3 uints)");
-        Console.WriteLine("\nRTCRayHit: 80 bytes (48 + 32)");
+        Console.WriteLine("\nRTCRayHit: 96 bytes (48 + 48)");
     }
 }

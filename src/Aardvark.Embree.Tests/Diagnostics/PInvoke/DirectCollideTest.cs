@@ -10,7 +10,7 @@ namespace Aardvark.Embree.Tests.Diagnostics.PInvoke;
 /// </summary>
 public class DirectCollideTest
 {
-    [Fact(Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void DirectCollide_SimplestPossibleTest()
     {
         // Create device

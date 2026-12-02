@@ -10,6 +10,8 @@ public class StructSizeTest
     [Fact]
     public void PrintStructSizes()
     {
+        Assert.Equal(NativeContract.Value("sizeof.RTCHit"), Marshal.SizeOf<RTCHit>());
+        Assert.Equal(NativeContract.Value("sizeof.RTCRayHit"), Marshal.SizeOf<RTCRayHit>());
         Console.WriteLine($"RTCRay size: {Marshal.SizeOf<RTCRay>()} bytes");
         Console.WriteLine($"RTCHit size: {Marshal.SizeOf<RTCHit>()} bytes");
         Console.WriteLine($"RTCRayHit size: {Marshal.SizeOf<RTCRayHit>()} bytes");
@@ -19,11 +21,11 @@ public class StructSizeTest
 
         // Expected sizes from C++:
         // RTCRay: 12 floats = 48 bytes
-        // RTCHit: 3 floats (Ng) + 2 floats (uv) + 3 uints (primID, geomID, instID) = 32 bytes
-        Console.WriteLine("Expected from C++:");
+        // RTCHit: 5 floats + 4 uints, padded to 48 bytes
+        Console.WriteLine("Expected from native compiler:");
         Console.WriteLine("RTCRay: 48 bytes (12 floats)");
-        Console.WriteLine("RTCHit: 32 bytes (5 floats + 3 uints)");
-        Console.WriteLine("RTCRayHit: 80 bytes (48 + 32)");
+        Console.WriteLine("RTCHit: 48 bytes (instance primitive ID and native padding included)");
+        Console.WriteLine("RTCRayHit: 96 bytes (48 + 48)");
 
         unsafe
         {

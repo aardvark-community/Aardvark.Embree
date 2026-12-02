@@ -1,99 +1,36 @@
-# Diagnostic Tests for Native Interop Debugging
+# Native interop diagnostics
 
-This directory contains low-level diagnostic tests used to isolate and debug complex native interop issues in Aardvark.Embree.
+This directory contains C++ reference programs, direct P/Invoke tests, and mixed wrapper tests for isolating interop problems. The runtime and headers now target Embree 4.5.0.
 
-## Directory Structure
+## Automated contract and boundary checks
 
-### `Native/`
-Contains C++ reference implementations that establish known-working baselines using the native Embree API directly.
+The main test-project build compiles `../NativeContract/layout_probe.cpp` using CMake and the platform C++ compiler. `StructSizeValidationTests` compares native `sizeof` and `offsetof` values with the managed declarations. `NativeWriteBoundaryTests` checks guard bytes after actual calls into Embree.
 
-**Files:**
-- `embree_instance_test.cpp` - C++ reference test for instance geometry
-- `build_embree_test.bat` - Build script for C++ tests
-
-### `PInvoke/`
-Contains direct P/Invoke C# tests that bypass all wrapper classes to isolate interop issues.
-
-**Files:**
-- `DirectPInvokeInstanceTest.cs` - Exact C# replica of C++ instance test using direct P/Invoke
-- `DirectInstanceTestHeapAlloc.cs` - Variant using aligned heap allocation to rule out stack alignment issues
-- `MixedPInvokeTest.cs` - Mixed approach combining direct P/Invoke with wrapper classes
-
-## Purpose
-
-These diagnostic tests implement a **multi-layer debugging methodology** for isolating bugs in native interop code:
-
-1. **C++ Baseline (Native/)** - Establish that native Embree works correctly
-2. **Direct P/Invoke (PInvoke/)** - Prove P/Invoke bindings are correct
-3. **Mixed Testing (PInvoke/)** - Isolate which wrapper layer contains the bug
-4. **Code Comparison** - Compare working and failing code to find the difference
-
-## When to Use These Tests
-
-Use this debugging approach when:
-- High-level wrapper tests fail unexpectedly
-- Behavior differs from native Embree documentation
-- Suspecting memory layout or marshalling issues
-- Need to isolate whether bug is in:
-  - Native Embree library
-  - P/Invoke bindings
-  - C# wrapper classes
-  - Data marshalling
-
-## Case Study: Instance Geometry Bug (2025-11)
-
-**Problem:** Instance geometry tests failing with no intersections detected.
-
-**Root Cause:** Scene.Intersect() was using `RTCRayQueryFlags.Incoherent` which is incompatible with instance geometries. Required `RTCRayQueryFlags.None`.
-
-**Resolution Path:**
-1. C++ test (`Native/embree_instance_test.cpp`) proved native Embree works ✅
-2. Direct P/Invoke test (`PInvoke/DirectPInvokeInstanceTest.cs`) proved bindings work ✅
-3. Mixed test (`PInvoke/MixedPInvokeTest.cs`) isolated bug to Scene.Intersect() ❌
-4. Code comparison revealed incorrect RTCIntersectArguments flags
-5. Fixed Scene.Intersect() and Scene.Occluded() flags → all tests pass ✅
-
-**Outcome:** 229/229 tests passing (100%)
-
-**See Also:** `docs/DEBUGGING_METHODOLOGY.md` for detailed step-by-step process.
-
-## Running These Tests
-
-### C++ Tests
-```batch
-cd src\Aardvark.Embree.Tests\Diagnostics\Native
-build_embree_test.bat
-embree_instance_test.exe
+```powershell
+dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter "FullyQualifiedName~StructSizeValidationTests|FullyQualifiedName~NativeWriteBoundaryTests"
+dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter FullyQualifiedName~Diagnostics.PInvoke
 ```
 
-### C# Diagnostic Tests
-```bash
-dotnet test --filter "FullyQualifiedName~Diagnostics.PInvoke"
-```
+The standalone programs under `Native/` remain manual reference tools. They are separate from the automated layout probe. Adjust their legacy local build paths if using their batch scripts.
 
-## Important Notes
+## Debugging sequence
 
-- These tests are **intentionally low-level** - they bypass abstraction layers for diagnostic purposes
-- They contain **deliberate code duplication** to remain independent from wrapper changes
-- They use **unsafe code and raw pointers** - this is necessary for diagnostic work
-- Keep these tests **synchronized with wrapper API changes** to maintain diagnostic value
-- **Do not refactor** to use wrapper classes - that defeats their purpose
-- On macOS Intel, use `EmbreeMemory.AllocRayHit` for heap-allocated `RTCRayHit` to avoid crashes seen with 16-byte alignment
+1. Reproduce the behavior with a small native program and the matching release headers and binaries.
+2. Compare native and managed field offsets, complete sizes including padding, enum values, pointer signatures, and C++ boolean marshaling.
+3. Reproduce through direct P/Invoke, using correctly aligned allocations.
+4. Compare with wrapper behavior and inspect delegate lifetimes and initialization.
+5. Add an assertion or native-write boundary check that detects the actual failure.
 
-## Future Debugging
+Diagnostic output is useful evidence, but a test that only prints values cannot detect a mismatch. A P/Invoke test can repeat the wrapper's mistake if both use the same incorrect declaration.
 
-When encountering new interop issues:
+## Historical instance investigation
 
-1. Create a C++ reference test in `Native/` first
-2. Replicate in C# using direct P/Invoke in `PInvoke/`
-3. Create mixed tests to isolate the failing layer
-4. Compare working vs failing code
-5. Fix the bug
-6. **Keep the diagnostic tests** for future reference
-7. Document the bug and resolution in this README
+A November 2025 investigation recorded 229 passing tests after changes to instance queries. That was a historical pass rate, not measured code coverage. Its original explanation that `Incoherent` and `None` have different native behavior was incorrect: both flags equal zero in Embree 4. The 0.5.0 native probe checks this directly. Other changes made during that investigation may have affected its observed result; the old explanation does not establish a root cause.
 
-## References
+## Allocation and lifetime requirements
 
-- [DEBUGGING_METHODOLOGY.md](../../../docs/DEBUGGING_METHODOLOGY.md) - Detailed debugging strategy
-- [HANDOFF.md](../../../HANDOFF.md) - Phase 2C: Instance geometry investigation
-- [Embree API Documentation](https://www.embree.org/api.html)
+Use `EmbreeMemory.AllocRayHit` and the matching alignment helpers for direct heap allocations. The wrapper retains its 32-byte macOS Intel heap-alignment policy for scalar ray/hit allocations. Native size, pointer alignment, and field packing are distinct requirements.
+
+Keep delegates alive until the native call completes, and retain callbacks registered for later invocation until their registration ends. Do not allow managed exceptions to escape through a native callback.
+
+See [full test instructions](../README.md), [debugging methodology](../../../docs/DEBUGGING_METHODOLOGY.md), and [upstream manual](../../../doc/README.md).

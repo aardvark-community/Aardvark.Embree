@@ -85,13 +85,19 @@ public static class Collision
         RTCPointQueryContext* contextPtr = (RTCPointQueryContext*)(((long)(contextBuffer) + (alignment - 1)) & ~(alignment - 1));
 
         *queryPtr = query;
-        contextPtr->instID = unchecked((uint)-1); // RTC_INVALID_GEOMETRY_ID
-        contextPtr->instStackSize = 0;
+        EmbreeAPI.rtcInitPointQueryContext(ref *contextPtr);
 
         EmbreeMemory.ValidatePointQueryAlignment((IntPtr)queryPtr, "Collision.PointQuery");
         EmbreeMemory.ValidatePointQueryContextAlignment((IntPtr)contextPtr, "Collision.PointQuery");
 
-        return EmbreeAPI.rtcPointQuery(scene.Handle, queryPtr, contextPtr, callbackPtr, userPtr);
+        try
+        {
+            return EmbreeAPI.rtcPointQuery(scene.Handle, queryPtr, contextPtr, callbackPtr, userPtr);
+        }
+        finally
+        {
+            GC.KeepAlive(callback);
+        }
     }
 
     /// <summary>
@@ -144,16 +150,22 @@ public static class Collision
         RTCPointQueryContext* contextPtr = (RTCPointQueryContext*)(((long)(contextBuffer) + (alignment - 1)) & ~(alignment - 1));
 
         *queryPtr = query;
-        contextPtr->instID = unchecked((uint)-1);
-        contextPtr->instStackSize = 0;
+        EmbreeAPI.rtcInitPointQueryContext(ref *contextPtr);
 
         EmbreeMemory.ValidatePointQuery4Alignment((IntPtr)queryPtr, "Collision.PointQuery4");
         EmbreeMemory.ValidatePointQueryContextAlignment((IntPtr)contextPtr, "Collision.PointQuery4");
 
         var callbackPtr = Marshal.GetFunctionPointerForDelegate(callback);
-        fixed (IntPtr* pUserPtrs = userPtrs)
+        try
         {
-            return EmbreeAPI.rtcPointQuery4(valid, scene.Handle, queryPtr, contextPtr, callbackPtr, pUserPtrs);
+            fixed (IntPtr* pUserPtrs = userPtrs)
+            {
+                return EmbreeAPI.rtcPointQuery4(valid, scene.Handle, queryPtr, contextPtr, callbackPtr, pUserPtrs);
+            }
+        }
+        finally
+        {
+            GC.KeepAlive(callback);
         }
     }
 

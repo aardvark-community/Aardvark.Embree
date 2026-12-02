@@ -1,79 +1,44 @@
-# Aardvark.Embree.Tests
+# Aardvark.Embree tests
 
-## Running Tests
+Tests target .NET 8 and use the bundled Embree 4.5.0 CPU runtime. Building the main test project also compiles a native layout probe, so install CMake and a platform C++ compiler (MSVC on Windows, GCC or Clang on Linux, Apple Clang on macOS).
 
-### Known Limitation: Native State Accumulation
+## Build and run
 
-The test suite contains **500 tests** (491 passing, 9 skipped collision tests) that create **200+ Embree devices**. Running all tests in a single process causes **native state corruption** (Embree/TBB internal state, heap fragmentation) that triggers crashes after ~100-200 tests.
+From the repository root:
 
-**Key finding:** Individual tests pass perfectly in isolation. The crash is caused by accumulated state from previous Device creations, not bugs in the test code itself.
-
-### Recommended Test Execution
-
-**Option 1: Run all tests with crash diagnostics (500 tests - RECOMMENDED)**
-
-```bash
-dotnet test --blame-crash
+```powershell
+dotnet tool restore
+dotnet paket restore
+dotnet build src/Aardvark.Embree.sln -m:1 -p:AardvarkBuildForceNativeRepack=true
+pwsh -File scripts/Test.ps1
 ```
 
-The `--blame-crash` flag attaches crash dump diagnostics which prevents the native resource exhaustion crash. All 491 tests pass reliably with this flag (9 collision tests are skipped by design).
+The script runs both test projects separately, collects managed coverage from the main suite, and writes per-project TRX results under `TestResults`. On Windows, `powershell -File scripts/Test.ps1` also works. A nonzero test-command exit code, aborted run, missing results, or zero executed tests fails validation. A passing summary from another project cannot override failure.
 
-**Option 2: Run tests by category (without --blame-crash)**
+For a focused native check:
 
-```bash
-# Run all tests excluding ray packet integration tests (~476 tests)
-dotnet test --filter "FullyQualifiedName!~RayPacket4IntegrationTests&FullyQualifiedName!~RayPacket8IntegrationTests&FullyQualifiedName!~RayPacket16IntegrationTests"
-
-# Run ray packet integration tests by width (8 tests each)
-dotnet test --filter "FullyQualifiedName~RayPacket4IntegrationTests"
-dotnet test --filter "FullyQualifiedName~RayPacket8IntegrationTests"
-dotnet test --filter "FullyQualifiedName~RayPacket16IntegrationTests"
+```powershell
+dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter "FullyQualifiedName~StructSizeValidationTests|FullyQualifiedName~NativeWriteBoundaryTests"
 ```
 
-**For CI/CD pipelines**, use `dotnet test --blame-crash` for reliable full test suite execution.
+## What is verified
 
-### Test Organization
+- `StructSizeValidationTests` compares 32 managed native structures and their public field offsets with values emitted by a separately compiled C++ probe. It also checks native ray-flag values and context initialization.
+- `NativeWriteBoundaryTests` calls Embree with guarded scalar and packet buffers, checks instance-array primitive IDs, validates query contexts, and verifies per-lane point-query user pointers.
+- `DeviceTests` requires the loaded runtime to be exactly 4.5.0, detecting stale extracted libraries.
+- Existing functional tests exercise intersections, occlusion, geometry, motion blur, interpolation, callbacks, alignment, and resource handling.
+- Diagnostic tests retain direct native/P/Invoke examples for isolating failures. Printed diagnostics alone are not proof of correctness.
 
-Tests are organized using xUnit collections to control execution:
+## Coverage and exclusions
 
-- **RayPacket4Tests**: 4-wide SIMD ray packet tests (8 tests)
-- **RayPacket8Tests**: 8-wide SIMD ray packet tests (8 tests)
-- **RayPacket16Tests**: 16-wide SIMD ray packet tests (8 tests)
-- All other tests run in default collection (~476 tests)
+CI uploads TRX files and `coverage.cobertura.xml` as platform-specific artifacts. The collector includes the managed `Aardvark.Embree` assembly and excludes generated code. It reports line and branch coverage; it does not instrument the native Embree or TBB binaries. No 100% coverage claim or coverage threshold is implied.
 
-Collections use `DisableParallelization = true` and include small delays (`Thread.Sleep(5ms)`) between tests to help native resource cleanup.
+API availability, test pass rate, managed coverage, native layout compatibility, and native write boundaries are separate checks. Test counts and skips should be read from the current TRX artifacts rather than historical hard-coded totals.
 
-### Test Configuration
+Existing collision tests and one direct shared-buffer instance-array diagnostic remain explicitly skipped. The macOS ARM64 workflow retains its existing `Infinite` and `FlatBSpline` name exclusions. No new exclusions are introduced by the upgrade.
 
-- **xunit.runner.json**: Disables parallelization globally (`maxParallelThreads: 1`)
-- **Native Dependencies**: Embree 4.4.0 DLLs automatically copied to output directory during build
+## Investigating crashes
 
-## Test Categories
+Use `dotnet test --blame-crash` to collect crash diagnostics when needed. It is a diagnostic option, not a correctness fix or a guarantee that a run will complete. Earlier documentation attributed timing-sensitive crashes to accumulated Embree/TBB state without establishing a root cause. Treat such attribution as unverified, and do not infer memory safety from tests passing individually.
 
-- **Core Functionality**: Device, Scene, Geometry tests
-- **Ray Tracing**: Intersect, Occluded, GetClosestPoint tests
-- **Ray Packets**: Intersect4/8/16, Occluded4/8/16 (SIMD batch queries)
-- **Advanced Features**: Motion blur, instances, curves, points
-- **Edge Cases**: Large datasets, error handling, thread safety, sphere/disc edge cases
-- **Memory Stress**: Allocation, GC pressure, concurrency tests
-- **Diagnostics**: Low-level P/Invoke and native C++ baseline tests
-
-## Troubleshooting
-
-**If tests crash with "Test host process crashed":**
-
-1. **Use `--blame-crash` flag** (recommended): `dotnet test --blame-crash`
-   - This prevents the crash and all 491 tests pass reliably (9 collision tests skipped)
-
-2. **Alternative**: Run tests by category using filters in Option 2 above
-
-3. Verify native Embree DLLs are in output directory
-
-4. Check that you're using .NET 8.0 SDK
-
-5. Ensure no other Embree instances are running
-
-**Why does --blame-crash help?**
-The flag attaches crash dump diagnostics which changes memory layout/timing. This sometimes prevents the native state corruption from triggering, though it's not 100% reliable. The crash is a Heisenbug - it disappears when observed because the monitoring changes process behavior.
-
-For interop debugging, see [Diagnostics/README.md](Diagnostics/README.md).
+See [debugging methodology](../../docs/DEBUGGING_METHODOLOGY.md), [migration notes](../../docs/MIGRATION.md), and [native provenance](../../docs/NATIVE_DEPENDENCIES.md).

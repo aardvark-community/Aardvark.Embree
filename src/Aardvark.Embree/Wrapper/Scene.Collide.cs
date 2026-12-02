@@ -111,7 +111,7 @@ public partial class Scene
     /// Native callback for collecting collisions into a list.
     /// Receives an array of RTCCollision structs from Embree.
     /// </summary>
-    private static unsafe void CollideCallback(IntPtr userPtr, RTCCollision* collisions, UIntPtr numCollisions)
+    private static unsafe void CollideCallback(IntPtr userPtr, RTCCollision* collisions, uint numCollisions)
     {
         try
         {
@@ -142,7 +142,7 @@ public partial class Scene
     /// Native callback for invoking user-provided action for each collision.
     /// Receives an array of RTCCollision structs from Embree.
     /// </summary>
-    private static unsafe void CollideCallbackAction(IntPtr userPtr, RTCCollision* collisions, UIntPtr numCollisions)
+    private static unsafe void CollideCallbackAction(IntPtr userPtr, RTCCollision* collisions, uint numCollisions)
     {
         try
         {

@@ -99,23 +99,20 @@ public partial class EmbreeAPI
 
 
 
-    /// <summary>
-    /// Perform a closest point query with a packet of 4 points with the scene.
-    /// </summary>
-    [DllImport("embree4")]
-    public static extern bool rtcPointQuery4(out int valid, IntPtr scene, RTCPointQuery4 query, RTCPointQueryContext context, IntPtr queryFunc, IntPtr userPtr);
+    /// <summary>Initializes the instance stack, matching Embree's inline initializer.</summary>
+    public static void rtcInitRayQueryContext(ref RTCRayQueryContext context)
+    {
+        context.instID = uint.MaxValue;
+        context.instPrimID = uint.MaxValue;
+    }
 
-    /// <summary>
-    /// Perform a closest point query with a packet of 4 points with the scene.
-    /// </summary>
-    [DllImport("embree4")]
-    public static extern bool rtcPointQuery8(out int valid, IntPtr scene, RTCPointQuery8 query, RTCPointQueryContext context, IntPtr queryFunc, IntPtr userPtr);
-
-    /// <summary>
-    /// Perform a closest point query with a packet of 4 points with the scene.
-    /// </summary>
-    [DllImport("embree4")]
-    public static extern bool rtcPointQuery16(out int valid, IntPtr scene, RTCPointQuery16 query, RTCPointQueryContext context, IntPtr queryFunc, IntPtr userPtr);
+    /// <summary>Initializes the point-query instance stack. Matrices remain undefined until inside an instance.</summary>
+    public static void rtcInitPointQueryContext(ref RTCPointQueryContext context)
+    {
+        context.instID = uint.MaxValue;
+        context.instPrimID = uint.MaxValue;
+        context.instStackSize = 0;
+    }
 
     /// <summary>
     /// Intersects a single ray with the scene.

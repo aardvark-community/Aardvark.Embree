@@ -1,4 +1,4 @@
-﻿using Aardvark.Base;
+using Aardvark.Base;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -501,10 +501,11 @@ public partial class Scene : IDisposable
                 rayHitPtr->hit.geomID = unchecked((uint)-1); // RTC_INVALID_GEOMETRY_ID
                 rayHitPtr->hit.primID = unchecked((uint)-1);
                 rayHitPtr->hit.instID_0 = unchecked((uint)-1); // RTC_INVALID_GEOMETRY_ID
+                rayHitPtr->hit.instPrimID_0 = unchecked((uint)-1);
 
                 var args = new RTCIntersectArguments()
                 {
-                    flags = RTCRayQueryFlags.None,
+                    flags = filter != null ? RTCRayQueryFlags.InvokeArgumentFilter : RTCRayQueryFlags.None,
                     feature_mask = 0xFFFFFFFF,
                     context = IntPtr.Zero,
                     filter = filter != null ? Marshal.GetFunctionPointerForDelegate(filter) : IntPtr.Zero,
@@ -513,6 +514,7 @@ public partial class Scene : IDisposable
 
                 var argsPt = &args;
                 EmbreeAPI.rtcIntersect1(Handle, rayHitPtr, argsPt);
+                GC.KeepAlive(filter);
 
                 // Check for hit and copy results
                 if (rayHitPtr->hit.geomID != unchecked((uint)-1))
@@ -616,7 +618,7 @@ public partial class Scene : IDisposable
 
                 var args = new RTCOccludedArguments()
                 {
-                    flags = RTCRayQueryFlags.None,
+                    flags = filter != null ? RTCRayQueryFlags.InvokeArgumentFilter : RTCRayQueryFlags.None,
                     feature_mask = 0xFFFFFFFF,
                     context = IntPtr.Zero,
                     filter = filter != null ? Marshal.GetFunctionPointerForDelegate(filter) : IntPtr.Zero,
@@ -625,6 +627,7 @@ public partial class Scene : IDisposable
 
                 var argsPtr = &args;
                 EmbreeAPI.rtcOccluded1(Handle, rayPtr, argsPtr);
+                GC.KeepAlive(filter);
 
                 // tfar set to -inf if intersection is found
                 return rayPtr->tfar == float.NegativeInfinity;

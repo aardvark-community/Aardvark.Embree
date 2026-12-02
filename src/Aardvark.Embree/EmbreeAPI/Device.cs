@@ -92,7 +92,8 @@ public partial class EmbreeAPI
 /// <param name="post">True if called after the operation, false if called before.</param>
 /// <returns>Return false to abort the allocation (only effective when post=false).</returns>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-public delegate bool RTCMemoryMonitorFunction(IntPtr ptr, nint bytes, bool post);
+[return: MarshalAs(UnmanagedType.I1)]
+public delegate bool RTCMemoryMonitorFunction(IntPtr ptr, nint bytes, [MarshalAs(UnmanagedType.I1)] bool post);
 
 /// <summary>
 /// Error callback function signature.

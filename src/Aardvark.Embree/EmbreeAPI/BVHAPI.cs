@@ -51,8 +51,7 @@ public partial class EmbreeAPI
 /// <summary>
 /// Input build primitive for the BVH builder.
 /// Must match native RTCBuildPrimitive layout (32-byte aligned).
-/// Pack=32 ensures 32-byte alignment required by Embree's AVX2 SIMD instructions
-/// for optimal BVH build performance.
+/// Pack controls field packing; callers must separately align native allocations to 32 bytes.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 32)]
 public struct RTCBuildPrimitive
@@ -121,6 +120,7 @@ public unsafe delegate void RTCSplitPrimitiveFunction(RTCBuildPrimitive* primiti
 /// Progress monitor callback for BVH build progress.
 /// </summary>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+[return: MarshalAs(UnmanagedType.I1)]
 public delegate bool RTCProgressMonitorFunction(IntPtr userPtr, double n);
 
 /// <summary>

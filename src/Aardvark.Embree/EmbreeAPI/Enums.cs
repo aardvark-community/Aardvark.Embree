@@ -151,7 +151,9 @@ public enum RTCRayQueryFlags : uint
     /// <summary>Optimize for incoherent (randomly distributed) rays (RTC_RAY_QUERY_FLAG_INCOHERENT)</summary>
     Incoherent = 0,
     /// <summary>Optimize for coherent (similar direction) rays like primary rays (RTC_RAY_QUERY_FLAG_COHERENT)</summary>
-    Coherent = 1,
+    Coherent = 1 << 16,
+    /// <summary>Invoke the filter supplied through intersection or occlusion arguments.</summary>
+    InvokeArgumentFilter = 1 << 1,
 }
 
 /// <summary>

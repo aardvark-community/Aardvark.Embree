@@ -23,7 +23,7 @@ public class CollisionTests
         return (scene, geometry);
     }
 
-    [Fact(DisplayName = "BasicCollisionDetection - Two overlapping geometries detect collision", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "BasicCollisionDetection - Two overlapping geometries detect collision", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void BasicCollisionDetection_OverlappingGeometries_DetectsCollision()
     {
         var device = new Device();
@@ -67,7 +67,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "NoCollision - Two non-overlapping geometries return no collision", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "NoCollision - Two non-overlapping geometries return no collision", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void NoCollision_NonOverlappingGeometries_ReturnsEmpty()
     {
         var device = new Device();
@@ -105,7 +105,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "CollisionWithEmptyScene - Handle empty scene gracefully", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "CollisionWithEmptyScene - Handle empty scene gracefully", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void CollisionWithEmptyScene_EmptyScene_ReturnsEmpty()
     {
         var device = new Device();
@@ -141,7 +141,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "CollisionCallback - Verify callback is invoked with correct data", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "CollisionCallback - Verify callback is invoked with correct data", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void CollisionCallback_OverlappingGeometries_InvokesCallback()
     {
         var device = new Device();
@@ -192,7 +192,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "MultipleCollisionPairs - Multiple overlapping pairs all detected", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "MultipleCollisionPairs - Multiple overlapping pairs all detected", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void MultipleCollisionPairs_MultipleOverlaps_DetectsAll()
     {
         var device = new Device();
@@ -262,7 +262,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "CollisionWithIdenticalScenes - Same scene collides with itself", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "CollisionWithIdenticalScenes - Same scene collides with itself", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void CollisionWithIdenticalScenes_SameGeometry_DetectsCollision()
     {
         var device = new Device();
@@ -293,7 +293,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "CollisionResult structure - Validates fields are populated correctly", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "CollisionResult structure - Validates fields are populated correctly", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void CollisionResult_Structure_ValidatesFieldsPopulated()
     {
         var device = new Device();
@@ -336,7 +336,7 @@ public class CollisionTests
         }
     }
 
-    [Fact(DisplayName = "CollisionCallback not invoked when no collision", Skip = "rtcCollide not available in Embree 4.4.0 build")]
+    [Fact(DisplayName = "CollisionCallback not invoked when no collision", Skip = "Legacy collision scenario; not yet validated for the bundled Embree 4.5.0 build")]
     public void CollisionCallback_NoOverlap_CallbackNotInvoked()
     {
         var device = new Device();

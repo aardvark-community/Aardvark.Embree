@@ -7,16 +7,21 @@
 
 .NET bindings for Intel Embree 4 ray tracing kernels—ray-triangle intersection, occlusion tests, and closest-point queries with cross-platform native libraries included.
 
-## API Coverage
+The current source release is **Aardvark.Embree 0.5.0**, bundling **Embree 4.5.0** and matching TBB libraries for Windows x64, Linux x64, and macOS x64/ARM64.
+
+## Supported APIs
 
 **Implemented:**
-- ✅ 100% of CPU-based ray tracing APIs
+- CPU ray tracing bindings and higher-level geometry and scene wrappers
 - ✅ All geometry types: triangles, quads, curves, points, subdivision surfaces, grids, instances, user-defined
-- ✅ Motion blur, ray packets (SIMD), filter functions, displacement mapping, interpolation, collision detection
+- ✅ Motion blur, ray packets (SIMD), filter functions, displacement mapping, interpolation
+- Collision API declarations are included; collision tests remain explicitly skipped pending validation
 
 **Not Implemented:**
 - ❌ GPU/SYCL APIs
 - Requires Intel Arc GPU hardware + SYCL runtime + C++/SYCL interop
+
+For build prerequisites, measured coverage, and native ABI checks, see the [test instructions](src/Aardvark.Embree.Tests/README.md) and [0.5.0 validation report](docs/UPGRADE_VALIDATION.md).
 
 ## Install
 
@@ -31,6 +36,8 @@ dotnet add package Aardvark.Embree
 - Windows (x64), Linux (x64), or macOS (x64/ARM64)
 
 ### Heap Alignment (Direct P/Invoke)
+
+Version 0.5.0 corrects existing native struct and callback mismatches. Direct P/Invoke callers must rebuild and follow the [0.5.0 migration guide](docs/MIGRATION.md). These are binding corrections for an existing Embree ABI; high-level scene and geometry method signatures remain unchanged.
 
 Embree requires aligned ray/hit buffers for direct P/Invoke calls:
 - `RTCRayHit`: 16-byte aligned on all platforms; macOS Intel uses 32-byte alignment in this wrapper to avoid crashes.
@@ -896,7 +903,7 @@ Native libraries included in NuGet package.
 
 ## Performance
 
-Uses Embree 4.4.0 with Intel TBB for multi-threaded BVH traversal. Thread count defaults to CPU core count.
+Uses Embree 4.5.0 with Intel TBB for multi-threaded BVH traversal. Thread count defaults to CPU core count. Native package provenance and checksums are listed in [native dependencies](docs/NATIVE_DEPENDENCIES.md).
 
 ## Build & Test
 

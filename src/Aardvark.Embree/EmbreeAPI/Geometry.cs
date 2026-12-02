@@ -169,27 +169,27 @@ public partial class EmbreeAPI
 		/// Invokes the intersection filter from the intersection callback function (Embree 4).
 		/// </summary>
     [DllImport("embree4")]
-		public static extern void rtcInvokeIntersectFilterFromGeometry(RTCIntersectFunctionNArguments args, RTCFilterFunctionNArguments filterArgs);
+		public static extern void rtcInvokeIntersectFilterFromGeometry(ref RTCIntersectFunctionNArguments args, ref RTCFilterFunctionNArguments filterArgs);
 
     /// <summary>
 		/// Invokes the occlusion filter from the occlusion callback function (Embree 4).
 		/// </summary>
     [DllImport("embree4")]
-		public static extern void rtcInvokeOccludedFilterFromGeometry(RTCOccludedFunctionNArguments args, RTCFilterFunctionNArguments filterArgs);
+		public static extern void rtcInvokeOccludedFilterFromGeometry(ref RTCOccludedFunctionNArguments args, ref RTCFilterFunctionNArguments filterArgs);
 
     /// <summary>
 		/// Invokes the intersection filter (deprecated, use rtcInvokeIntersectFilterFromGeometry).
 		/// </summary>
     [Obsolete("Use rtcInvokeIntersectFilterFromGeometry instead")]
-    [DllImport("embree4")]
-		public static extern void rtcFilterIntersection(RTCIntersectFunctionNArguments args, RTCFilterFunctionNArguments filterArgs);
+		public static void rtcFilterIntersection(RTCIntersectFunctionNArguments args, RTCFilterFunctionNArguments filterArgs)
+            => rtcInvokeIntersectFilterFromGeometry(ref args, ref filterArgs);
 
     /// <summary>
 		/// Invokes the occlusion filter (deprecated, use rtcInvokeOccludedFilterFromGeometry).
 		/// </summary>
     [Obsolete("Use rtcInvokeOccludedFilterFromGeometry instead")]
-    [DllImport("embree4")]
-		public static extern void rtcFilterOcclusion(RTCOccludedFunctionNArguments args, RTCFilterFunctionNArguments filterArgs);
+		public static void rtcFilterOcclusion(RTCOccludedFunctionNArguments args, RTCFilterFunctionNArguments filterArgs)
+            => rtcInvokeOccludedFilterFromGeometry(ref args, ref filterArgs);
 
 
     /// <summary>
@@ -208,7 +208,7 @@ public partial class EmbreeAPI
 		/// Sets the transformation quaternion of an instance for the specified time step.
 		/// </summary>
     [DllImport("embree4")]
-		public static extern void rtcSetGeometryTransformQuaternion(IntPtr geometry, uint timeStep, RTCQuaternionDecomposition qd);
+		public static extern void rtcSetGeometryTransformQuaternion(IntPtr geometry, uint timeStep, ref RTCQuaternionDecomposition qd);
 
     /// <summary>
 		/// Returns the interpolated transformation of an instance for the specified time.

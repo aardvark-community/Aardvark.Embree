@@ -53,10 +53,9 @@ public unsafe partial class Scene
     /// <param name="maxRadius">Maximum search radius (default: infinite)</param>
     /// <returns>Information about the closest point, or invalid result if no point found within radius</returns>
     /// <remarks>
-    /// LIMITATION: Embree 4's RTC_GEOMETRY_TYPE_INSTANCE does not support rtcSetGeometryPointQueryFunction.
-    /// Point queries will NOT traverse instance geometries - only direct geometries are queried.
-    /// This is a known limitation of the Embree API. Ray queries (Intersect/Occluded) work correctly with instances.
-    /// This method currently supports TriangleGeometry only. Other geometry types are not supported.
+    /// This wrapper currently supports TriangleGeometry attached directly to the scene.
+    /// Instance geometry and instance arrays are not supported by this high-level query.
+    /// Native Embree point queries and ray queries can traverse instances.
     /// </remarks>
     public ClosestPointInfo GetClosestPoint(V3f queryPoint, float maxRadius = float.PositiveInfinity)
     {
@@ -79,8 +78,7 @@ public unsafe partial class Scene
         *pq = q;
 
         // NOTE: rtcInitPointQueryContext is an inline method -> do manually
-        ctx->instID = RTC_INVALID_GEOMETRY_ID;   // need to be initialized with RTC_INVALID_GEOMETRY_ID
-        ctx->instStackSize = 0;
+        EmbreeAPI.rtcInitPointQueryContext(ref *ctx);
         // NOTE: inline rtcInitPointQueryContext does not initialize matrices
         // ctx->inst2world and ctx->world2inst are undefined when instStackSize == 0
 

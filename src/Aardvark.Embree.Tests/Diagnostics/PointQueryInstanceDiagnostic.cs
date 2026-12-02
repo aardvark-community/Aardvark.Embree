@@ -77,7 +77,7 @@ public class PointQueryInstanceDiagnostic
         else
         {
             _output.WriteLine($"  FAILURE: Callback was NOT invoked for instanced geometry");
-            _output.WriteLine($"  This means rtcPointQuery does not traverse instances");
+            _output.WriteLine($"  The high-level wrapper currently does not resolve instance geometry for closest-point results");
         }
 
         // Don't assert - this is purely diagnostic

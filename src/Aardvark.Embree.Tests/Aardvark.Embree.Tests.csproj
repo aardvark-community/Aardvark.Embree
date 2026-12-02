@@ -21,4 +21,12 @@
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\.paket\Paket.Restore.targets" />
+  <PropertyGroup>
+    <NativeProbeExtension Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</NativeProbeExtension>
+  </PropertyGroup>
+  <Target Name="BuildNativeContractProbe" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="cmake -S &quot;$(MSBuildProjectDirectory)/NativeContract&quot; -B &quot;$(IntermediateOutputPath)native-contract&quot;" />
+    <Exec Command="cmake --build &quot;$(IntermediateOutputPath)native-contract&quot; --config $(Configuration)" />
+    <Copy SourceFiles="$(IntermediateOutputPath)native-contract/bin/embree-layout-probe$(NativeProbeExtension)" DestinationFolder="$(TargetDir)" />
+  </Target>
 </Project>

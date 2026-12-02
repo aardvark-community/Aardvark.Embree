@@ -5,26 +5,18 @@ using Xunit;
 namespace Aardvark.Embree.Tests;
 
 /// <summary>
-/// Tests documenting the Embree 4 API limitation that RTC_GEOMETRY_TYPE_INSTANCE does not support point queries.
-/// These tests verify that point queries correctly return no results for instance geometries,
+/// Tests documenting the wrapper's current closest-point limitation for instance geometries.
+/// These tests verify that the high-level query returns no results for instance geometries,
 /// while ray queries (Intersect/Occluded) work correctly with instances.
 /// </summary>
 /// <remarks>
-/// EMBREE 4 API LIMITATION:
-/// rtcSetGeometryPointQueryFunction is NOT supported for RTC_GEOMETRY_TYPE_INSTANCE.
-/// Only RTC_GEOMETRY_TYPE_USER geometries support point query callbacks.
-/// This is documented in the Embree API reference and verified by these tests.
-///
-/// Reference: https://man.archlinux.org/man/RTC_GEOMETRY_TYPE_INSTANCE.3embree3.en
-/// Supported functions for instance geometries:
-/// - rtcSetGeometryInstancedScene
-/// - rtcSetGeometryTransform
-/// - rtcSetGeometryTimeStepCount
-/// (rtcSetGeometryPointQueryFunction is NOT listed)
+/// WRAPPER LIMITATION: Scene.GetClosestPoint currently supports directly attached triangles.
+/// These tests retain that high-level behavior. Native Embree does traverse instances;
+/// NativeWriteBoundaryTests verifies the native context for regular instances and arrays.
 /// </remarks>
 public class ClosestPointInstanceTests
 {
-    [Theory(DisplayName = "Point query on instance returns invalid (Embree limitation), but ray query works")]
+    [Theory(DisplayName = "Point query on instance returns invalid (wrapper limitation), but ray query works")]
     [InlineData(RTCBuildQuality.Low)]
     [InlineData(RTCBuildQuality.Medium)]
     [InlineData(RTCBuildQuality.High)]
@@ -49,7 +41,7 @@ public class ClosestPointInstanceTests
         var queryPoint = new V3f(0.25f, 0.25f, 1f);
         var pointResult = scene.GetClosestPoint(queryPoint);
         Assert.False(pointResult.IsValid,
-            "Point queries do not traverse RTC_GEOMETRY_TYPE_INSTANCE (Embree API limitation)");
+            "The high-level wrapper does not support closest-point queries through instances");
 
         // Ray query - DOES work with instances
         var rayHit = new RayHit();
@@ -86,7 +78,7 @@ public class ClosestPointInstanceTests
         var queryPoint = new V3f(5.25f, 5.25f, 1f);
         var pointResult = scene.GetClosestPoint(queryPoint);
         Assert.False(pointResult.IsValid,
-            "Point queries do not traverse instances regardless of transform");
+            "The high-level wrapper does not support instances regardless of transform");
 
         // Ray query at translated location - DOES work
         var rayHit = new RayHit();

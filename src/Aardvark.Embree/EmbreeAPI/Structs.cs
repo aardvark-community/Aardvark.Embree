@@ -1,4 +1,4 @@
-﻿using Aardvark.Base;
+using Aardvark.Base;
 using System;
 using System.Runtime.InteropServices;
 
@@ -31,7 +31,7 @@ public struct RTCLinearBounds
 }
 
 /// <summary>Arguments passed to point query callback functions</summary>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, Size = 48)]
 public struct RTCPointQueryFunctionArguments
 {
     /// <summary>Pointer to RTCPointQuery structure</summary>
@@ -50,10 +50,11 @@ public struct RTCPointQueryFunctionArguments
 
 /// <summary>Callback function for point queries</summary>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+[return: MarshalAs(UnmanagedType.I1)]
 public unsafe delegate bool RTCPointQueryFunction(ref RTCPointQueryFunctionArguments args);
 
 /// <summary>Point query structure</summary>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, Size = 32)]
 public struct RTCPointQuery
 {
     /// <summary>x, y, z coordinates (maps to V3f which is 3 consecutive floats)</summary>
@@ -113,10 +114,10 @@ public unsafe struct RTCPointQuery16
 }
 
 /// <summary>
-/// NOTE: assuming RTC_MAX_INSTANCE_LEVEL_COUNT = 1
-/// Matches Embree 4.4.0 RTCPointQueryContext struct layout
+/// Matches Embree 4.5.0 with one instance level and instance arrays enabled.
+/// Native size includes trailing padding to a 16-byte boundary.
 /// </summary>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, Size = 144)]
 public struct RTCPointQueryContext
 {
     /// <summary>
@@ -137,9 +138,12 @@ public struct RTCPointQueryContext
     /// </summary>
     public uint instID;
 
+    /// <summary>Primitive ID within an instance array.</summary>
+    public uint instPrimID;
+
     /// <summary>
     /// number of instances currently on the stack
-    /// This field comes LAST in the native struct
+    /// This field follows instPrimID at native byte offset 136.
     /// </summary>
     public uint instStackSize;
 }
@@ -154,24 +158,14 @@ public struct RTCPointQueryContext
 public struct RTCRayQueryContext
 {
     /// <summary>
-    /// ray query flags
-    /// </summary>
-    public RTCRayQueryFlags flags;
-
-    /// <summary>
-    /// filter function to execute
-    /// </summary>
-    public IntPtr filter;
-
-    /// <summary>
     /// The current stack of instance ids
     /// </summary>
     public uint instID;
 
     /// <summary>
-    /// curve radius is set to this factor times distance to ray origin
+    /// Primitive ID within the current instance array.
     /// </summary>
-    public float minWidthDistanceFactor;
+    public uint instPrimID;
 }
 
 /// <summary>
@@ -348,7 +342,7 @@ public unsafe struct RTCRay16 // Align 64-byte (AVX-512)
 }
 
 /// <summary>Hit information structure</summary>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, Size = 48)]
 public struct RTCHit // Align 16
 {
     /// <summary>Unnormalized geometry normal in object space</summary>
@@ -361,6 +355,8 @@ public struct RTCHit // Align 16
     public uint geomID;
     /// <summary>Instance ID</summary>
     public uint instID_0; // instID[0] - RTC_MAX_INSTANCE_LEVEL_COUNT = 1
+    /// <summary>Primitive ID within the instance array (one instance level).</summary>
+    public uint instPrimID_0;
 }
 
 /// <summary>SIMD hit structure for 4 rays</summary>
@@ -488,7 +484,7 @@ public struct RTCRayHit16 // Align 64-byte (AVX-512)
 public unsafe struct RTCFilterFunction1Arguments
 {
     /// <summary>Validity mask pointer</summary>
-    public uint* valid; // uint* -> write 0 to continue, 1 to stop (default)
+    public uint* valid; // uint* -> write 0 to reject; active lanes contain -1
     /// <summary>Geometry user pointer</summary>
     public void* geometryUserPtr; // void*
     /// <summary>Ray query context pointer</summary>
@@ -508,7 +504,7 @@ public unsafe struct RTCFilterFunction1Arguments
 public unsafe struct RTCFilterFunctionNArguments
 {
     /// <summary>Validity mask pointer</summary>
-    public uint* valid; // write 0 to continue, 1 to stop (default)
+    public uint* valid; // write 0 to reject; active lanes contain -1
     /// <summary>Geometry user pointer</summary>
     public void* geometryUserPtr;
     /// <summary>Ray query context pointer</summary>
@@ -528,13 +524,13 @@ public unsafe struct RTCFilterFunctionNArguments
 public struct RTCIntersectFunctionNArguments
 {
     /// <summary>Validity mask pointer</summary>
-    public IntPtr valid; // uint*: write 0 to continue, 1 to stop (default)
+    public IntPtr valid; // uint*: write 0 to reject; active lanes contain -1
     /// <summary>Geometry user pointer</summary>
     public IntPtr geometryUserPtr; // void*
     /// <summary>Primitive ID</summary>
     public uint primID;
     /// <summary>Intersect context pointer</summary>
-    public IntPtr context; // RTCIntersectContext*
+    public IntPtr context; // RTCRayQueryContext*
     /// <summary>Ray-hit structure pointer</summary>
     public IntPtr rayhit; // RTCRayHitN*
     /// <summary>Number of rays</summary>
@@ -550,13 +546,13 @@ public struct RTCIntersectFunctionNArguments
 public struct RTCOccludedFunctionNArguments
 {
     /// <summary>Validity mask pointer</summary>
-    public IntPtr valid; // uint*: write 0 to continue, 1 to stop (default)
+    public IntPtr valid; // uint*: write 0 to reject; active lanes contain -1
     /// <summary>Geometry user pointer</summary>
     public IntPtr geometryUserPtr; // void*
     /// <summary>Primitive ID</summary>
     public uint primID;
     /// <summary>Intersect context pointer</summary>
-    public IntPtr context; // RTCIntersectContext*
+    public IntPtr context; // RTCRayQueryContext*
     /// <summary>Ray pointer</summary>
     public IntPtr ray; // RTCRayN*
     /// <summary>Number of rays</summary>
@@ -601,7 +597,7 @@ public struct RTCQuaternionDecomposition
 /// <param name="collisions">Pointer to array of RTCCollision structs</param>
 /// <param name="numCollisions">Number of collisions in the array</param>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-public unsafe delegate void RTCCollideFunc(IntPtr userPtr, RTCCollision* collisions, UIntPtr numCollisions);
+public unsafe delegate void RTCCollideFunc(IntPtr userPtr, RTCCollision* collisions, uint numCollisions);
 
 /// <summary>
 /// Collision information structure

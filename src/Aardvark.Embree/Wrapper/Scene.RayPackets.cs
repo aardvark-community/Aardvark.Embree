@@ -63,6 +63,7 @@ public partial class Scene
                 rayHitPtr->hit.geomID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.primID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.instID[i] = RTC_INVALID_GEOMETRY_ID;
+                rayHitPtr->hit.instPrimID[i] = RTC_INVALID_GEOMETRY_ID;
             }
 
             // Set validity mask (all rays valid = -1) with 16-byte alignment
@@ -316,6 +317,7 @@ public partial class Scene
                 rayHitPtr->hit.geomID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.primID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.instID[i] = RTC_INVALID_GEOMETRY_ID;
+                rayHitPtr->hit.instPrimID[i] = RTC_INVALID_GEOMETRY_ID;
             }
 
             // Set validity mask (all rays valid = -1) with 32-byte alignment
@@ -569,6 +571,7 @@ public partial class Scene
                 rayHitPtr->hit.geomID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.primID[i] = RTC_INVALID_GEOMETRY_ID;
                 rayHitPtr->hit.instID[i] = RTC_INVALID_GEOMETRY_ID;
+                rayHitPtr->hit.instPrimID[i] = RTC_INVALID_GEOMETRY_ID;
             }
 
             // Set validity mask (all rays valid = -1) with 64-byte alignment

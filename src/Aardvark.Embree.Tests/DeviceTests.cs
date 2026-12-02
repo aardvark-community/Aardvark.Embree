@@ -34,9 +34,7 @@ public class DeviceTests
         var version = device.Version;
 
         Assert.NotNull(version);
-        Assert.True(version.Major >= 3, $"Expected major version >= 3, got {version.Major}");
-        Assert.True(version.Minor >= 0, $"Expected minor version >= 0, got {version.Minor}");
-        Assert.True(version.Build >= 0, $"Expected build version >= 0, got {version.Build}");
+        Assert.Equal(new Version(4, 5, 0), version);
     }
 
     [Fact(DisplayName = "Device RayMaskSupported property returns boolean")]
