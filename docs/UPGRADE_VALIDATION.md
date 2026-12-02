@@ -2,6 +2,14 @@
 
 Validation recorded on December 2, 2026 for Aardvark.Embree 0.5.0.
 
+## Publication
+
+The release code was merged by fast-forward at `ed02b8c`; tag [0.5.0](https://github.com/aardvark-community/Aardvark.Embree/releases/tag/0.5.0) still points to that commit. The first publishing run created the GitHub release and uploaded GitHub Packages, but NuGet.org rejected the stored API key with HTTP 403.
+
+The authentication follow-up was independently reviewed and merged by fast-forward at `66b8904`. The [Trusted Publishing run](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46968665177) succeeded: `NuGet/login@v1` exchanged a GitHub OIDC token for a temporary credential, and NuGet.org accepted the upload with HTTP 201. The configured NuGet policy authorizes `publish.yml` in this repository for `Aardvark.Embree`. Future NuGet.org uploads use OIDC and the `NUGET_USER` repository variable rather than a stored NuGet API key.
+
+The retry reused the original GitHub release asset, whose SHA-256 is `6585c756bd8c196c7e3468c0722e127ad765f3c6dae59c75df9558e985d2ab3b`; the existing tag and release asset were preserved. Public NuGet download verification is pending registry validation/indexing.
+
 ## Constructor cleanup and packaging follow-up
 
 All four platform workflows passed on cleanup commit [ac337f7](https://github.com/aardvark-community/Aardvark.Embree/commit/ac337f7): [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931410000), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931409974), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931409958), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931409984). Their downloaded TRX/coverage artifacts and build logs were inspected. Builds have zero warnings/errors; tests have zero failures/skips. The later commit ddbdc6f changes only the packaging workflow's feature-push trigger.
@@ -15,7 +23,7 @@ All four platform workflows passed on cleanup commit [ac337f7](https://github.co
 
 Diagnostics still return early on Windows/Linux. Windows local Debug also passed the full suites, and all 40 cleanup cases passed in Release. The initial 29 regression cases all failed before rollback was implemented. The expanded matrix covers every allocating constructor family, including borrowed buffers, both instance-array constructors, motion blur, point and curve geometries, user-data handles, scenes, buffers, devices and BVHs. Faults run only at managed checkpoints, after ownership has been stored. Native release calls are counted through an internal observer scoped to the current execution context; no process-memory estimates are used. Natural memory-pinning and native setup failures are also covered.
 
-A local Release build produced the package with zero warnings and errors. Packaging also passed locally with `NoDefaultCurrentDirectoryInExePath=1`. The artifact-only [package validation run](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931741935) passed all three jobs: Windows packaging with that environment setting and isolated Windows/Linux consumers of the resulting artifact. Both consumers verified package identity/dependencies, Embree 4.5.0, triangle intersection and occlusion, and SHA-256 for all 21 embedded native files. Each uses a fresh package cache outside the repository, exact-source mapping to the built package, and cleared library-path variables. Publishing itself remains unexecuted.
+A local Release build produced the package with zero warnings and errors. Packaging also passed locally with `NoDefaultCurrentDirectoryInExePath=1`. The artifact-only [package validation run](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46931741935) passed all three jobs: Windows packaging with that environment setting and isolated Windows/Linux consumers of the resulting artifact. Both consumers verified package identity/dependencies, Embree 4.5.0, triangle intersection and occlusion, and SHA-256 for all 21 embedded native files. Each uses a fresh package cache outside the repository, exact-source mapping to the built package, and cleared library-path variables. Publication followed these checks, as recorded above.
 
 `scripts/Pack.ps1` builds with `dotnet build` and packages with `aardpack --skip-build --notag --no-release` by default, with `GITHUB_TOKEN` removed during the operation. This bypasses FAKE's PATH modification. The publishing workflow explicitly enables release creation; no merge or publication was performed during validation.
 
