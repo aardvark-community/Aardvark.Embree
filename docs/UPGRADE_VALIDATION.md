@@ -34,11 +34,12 @@ CI artifacts are attached to the linked runs as `test-results-windows-x64`, `tes
 
 ## Packaging and CI behavior
 
-Repeated at commit bdb542b, from a fresh worktree on Windows:
-- `dotnet aardpack src/Aardvark.Embree.sln --notag` built the solution (0 warnings, 0 errors) and produced `bin/pack/Aardvark.Embree.0.5.0.nupkg`, with dependency `Aardvark.Base [5.3.19,5.4.0)` and the current release notes. No publication was performed.
-- All 21 files in the embedded `native.zip` matched the repository binaries by SHA-256.
+Repeated on Windows:
+- At commit bdb542b, with aardpack 2.0.6, from a fresh worktree: `dotnet aardpack src/Aardvark.Embree.sln --notag` built the solution (0 warnings, 0 errors) and produced `bin/pack/Aardvark.Embree.0.5.0.nupkg`, with dependency `Aardvark.Base [5.3.19,5.4.0)` and the current release notes. All 21 files in the embedded `native.zip` matched the repository binaries by SHA-256.
+- At commit a1519a8, after updating aardpack and Aardvark.Build to 2.0.7: the same command, run with `--dry-run`, built with 0 warnings and 0 errors and packed version 0.5.0 with the same dependency. The full test suites passed.
+- No publication was performed.
 
-aardpack starts its build with an empty first `PATH` entry. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, so the build's `dotnet paket restore` fails with exit code 9009. Unset the variable before running aardpack.
+aardpack 2.0.6 and 2.0.7 start their build with an empty first `PATH` entry. Embree's `global.json` names SDK `8.0.0`; no SDK folder has exactly that name, so the FAKE library falls back to the bare `dotnet.exe` and prepends its empty directory. In shells that set `NoDefaultCurrentDirectoryInExePath=1`, cmd.exe then cannot resolve any command name, so the build's `dotnet paket restore` fails with exit code 9009. Unset the variable before running aardpack; a fix is proposed in [aardvark.build#8](https://github.com/aardvark-platform/aardvark.build/pull/8).
 
 The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..a8d273a -- libs include` is empty). The following checks were performed at that commit and were not repeated:
 
