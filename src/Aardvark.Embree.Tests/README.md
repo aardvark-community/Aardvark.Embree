@@ -36,7 +36,7 @@ CI uploads TRX files and `coverage.cobertura.xml` as platform-specific artifacts
 
 API availability, test pass rate, managed coverage, native layout compatibility, and native write boundaries are separate checks. Test counts and skips should be read from the current TRX artifacts rather than historical hard-coded totals.
 
-One test remains skipped: the direct shared-buffer instance-array diagnostic (`DirectPInvoke_InstanceArray_SetSharedBuffer`), recorded as crashing on Linux; its root cause is not established. The macOS ARM64 workflow retains its existing `Infinite` and `FlatBSpline` name exclusions. No new exclusions are introduced by the upgrade.
+No test is skipped. `DirectPInvoke_InstanceArray_SetSharedBuffer` was skipped as crashing on Linux; the cause was a shared transform buffer that was not 16-byte aligned (a pinned managed array). The macOS ARM64 workflow retains its existing `Infinite` and `FlatBSpline` name exclusions. No new exclusions are introduced by the upgrade.
 
 ## Investigating crashes
 

@@ -9,6 +9,7 @@
 - Scene.Collide accepts only user geometry, rejects uncommitted scenes, serializes callbacks (results were lost under Embree's parallel traversal) and rethrows callback exceptions; collision tests enabled
 - Device.CheckError throws for every Embree error instead of logging InvalidArgument/InvalidOperation; Scene.Bounds throws for uncommitted scenes
 - geometry constructors over existing buffers take element offsets, validate ranges, apply the offset in updates, and leave buffers owned by the caller
+- InstanceArray.SetSharedTransformBuffer validates 16-byte alignment (misaligned shared transform buffers crashed on Linux); the shared-buffer diagnostic is no longer skipped
 - remove the ImageSharp test dependency (NU1902/NU1903 vulnerability warnings); build executable projects into separate output directories
 - enforce test exit codes in CI and publish test results and measured managed coverage
 - align version, migration, testing, README and native dependency documentation with the code
