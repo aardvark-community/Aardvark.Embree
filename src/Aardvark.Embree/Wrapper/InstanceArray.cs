@@ -383,8 +383,9 @@ public class InstanceArray : EmbreeGeometry
     /// Sets a shared transformation buffer from user-allocated memory.
     /// Allows zero-copy sharing of transformation data between application and Embree.
     /// </summary>
-    /// <param name="transformPtr">Pointer to transformation data</param>
+    /// <param name="transformPtr">Pointer to one 3x4 row-major float matrix per instance, 16-byte aligned; it must stay valid while the geometry is used</param>
     /// <param name="timeStep">Time step index</param>
+    /// <exception cref="InvalidOperationException"><paramref name="transformPtr"/> is not 16-byte aligned.</exception>
     public unsafe void SetSharedTransformBuffer(float* transformPtr, uint timeStep = 0)
     {
         ThrowIfDisposed();
@@ -392,6 +393,7 @@ public class InstanceArray : EmbreeGeometry
             throw new ArgumentNullException(nameof(transformPtr));
         if (timeStep >= m_timeStepCount)
             throw new ArgumentOutOfRangeException(nameof(timeStep), $"Time step {timeStep} exceeds time step count {m_timeStepCount}. Call SetupMotionBlur first.");
+        EmbreeMemory.ValidateTransformBufferAlignment((IntPtr)transformPtr, nameof(SetSharedTransformBuffer));
 
         EmbreeAPI.rtcSetSharedGeometryBuffer(
             Handle,

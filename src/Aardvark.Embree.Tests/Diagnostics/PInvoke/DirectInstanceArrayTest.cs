@@ -20,11 +20,10 @@ public class DirectInstanceArrayTest
     /// Test that exactly mirrors Embree verify.cpp InstanceArrayTest (lines 3046-3057).
     /// Verifies InstanceArray support with P/Invoke bindings.
     ///
-    /// NOTE: This test is skipped because rtcCommitScene crashes on Linux when using
-    /// FLOAT4X4_COLUMN_MAJOR format with shared buffers for InstanceArray. The wrapper
-    /// uses rtcSetNewGeometryBuffer with FLOAT3X4_ROW_MAJOR which works correctly.
+    /// The shared transform buffer must be 16-byte aligned: with a pinned managed array (8-byte aligned),
+    /// Embree 4.5.0 crashed on Linux exactly when the array happened not to be 16-byte aligned (measured).
     /// </summary>
-    [Fact(Skip = "Crashes on Linux with FLOAT4X4_COLUMN_MAJOR shared buffer - see DirectPInvoke_InstanceArray_SetNewBuffer for working alternative")]
+    [Fact]
     public void DirectPInvoke_InstanceArray_SetSharedBuffer()
     {
         Console.WriteLine("=== Direct P/Invoke InstanceArray Test (Shared Buffer) ===");
@@ -81,17 +80,22 @@ public class DirectInstanceArrayTest
         var transforms = new M44f[numInstances];
         for (int i = 0; i < numInstances; i++)
         {
-            transforms[i] = M44f.Translation((i + 1) * 5.0f, 0, 0);  // Like verify.cpp: (i * 5.f, 0.f, 0.f)
+            transforms[i] = M44f.Translation((i + 1) * 5.0f, 0, 0).Transposed;  // column-major storage, like verify.cpp: (i * 5.f, 0.f, 0.f)
         }
         Console.WriteLine($"  Created {numInstances} transforms, M44f size={Marshal.SizeOf<M44f>()} bytes");
 
-        // Pin the transform array for the entire duration of the test
-        // The pointer must remain valid through commit and intersection operations
-        var transformHandle = GCHandle.Alloc(transforms, GCHandleType.Pinned);
+        // The buffer must stay valid through commit and intersection, and be 16-byte aligned.
+        var transformBytes = Marshal.SizeOf<M44f>() * numInstances;
+        IntPtr transformPtr;
+        unsafe
+        {
+            transformPtr = (IntPtr)NativeMemory.AlignedAlloc((nuint)transformBytes, 64);
+            fixed (M44f* source = transforms)
+                Buffer.MemoryCopy(source, (void*)transformPtr, transformBytes, transformBytes);
+        }
         try
         {
-            IntPtr transformPtr = transformHandle.AddrOfPinnedObject();
-            Console.WriteLine($"  Transform buffer pinned at: 0x{transformPtr.ToInt64():X}");
+            Console.WriteLine($"  Transform buffer (aligned native memory) at: 0x{transformPtr.ToInt64():X}");
 
             // Create top-level scene (like verify.cpp line 3045)
             IntPtr tlScene = EmbreeAPI.rtcNewScene(device);
@@ -173,7 +177,8 @@ public class DirectInstanceArrayTest
                     IntPtr alignedPtr = new IntPtr((long)(bufferPtr + 15) & ~15L);
                     RTCRayHit* rayhit = (RTCRayHit*)alignedPtr;
 
-                    rayhit->ray.org = new V3f(0.25f, 0.25f, -1.0f);
+                    // Element 0 is translated by (5, 0, 0).
+                    rayhit->ray.org = new V3f(5.25f, 0.25f, -1.0f);
                     rayhit->ray.dir = new V3f(0.0f, 0.0f, 1.0f);
                     rayhit->ray.tnear = 0.0f;
                     rayhit->ray.tfar = float.PositiveInfinity;
@@ -182,6 +187,7 @@ public class DirectInstanceArrayTest
                     rayhit->hit.geomID = uint.MaxValue;
                     rayhit->hit.primID = uint.MaxValue;
                     rayhit->hit.instID_0 = uint.MaxValue;
+                    rayhit->hit.instPrimID_0 = uint.MaxValue;
 
                     var args = new RTCIntersectArguments
                     {
@@ -195,20 +201,21 @@ public class DirectInstanceArrayTest
                     EmbreeAPI.rtcIntersect1(tlScene, rayhit, &args);
                     CheckError(device, "rtcIntersect1");
 
-                    Console.WriteLine($"  Ray: origin=(0.25, 0.25, -1), dir=(0, 0, 1)");
-                    Console.WriteLine($"  Hit geomID: {rayhit->hit.geomID}, instID: {rayhit->hit.instID_0}, tfar: {rayhit->ray.tfar}");
+                    Console.WriteLine($"  Ray: origin=(5.25, 0.25, -1), dir=(0, 0, 1)");
+                    Console.WriteLine($"  Hit geomID: {rayhit->hit.geomID}, instID: {rayhit->hit.instID_0}, instPrimID: {rayhit->hit.instPrimID_0}, tfar: {rayhit->ray.tfar}");
 
                     Assert.NotEqual(uint.MaxValue, rayhit->hit.geomID);
+                    Assert.Equal(0u, rayhit->hit.instPrimID_0);
+                    Assert.Equal(1f, rayhit->ray.tfar, 4);
                 }
             }
             Console.WriteLine("\nSUCCESS: InstanceArray with rtcSetSharedGeometryBuffer works!");
 
-            // Cleanup scenes before unpinning transforms
             EmbreeAPI.rtcReleaseScene(tlScene);
         }
         finally
         {
-            transformHandle.Free();
+            unsafe { NativeMemory.AlignedFree((void*)transformPtr); }
         }
 
         // Cleanup (tlScene already released in try block above)

@@ -306,6 +306,64 @@ public class InstanceArrayTests
         }
     }
 
+    [Fact]
+    public unsafe void InstanceArray_SetSharedTransformBuffer_RejectsBufferThatIsNot16ByteAligned()
+    {
+        // Measured on Linux: Embree crashes when the shared transform buffer is not 16-byte aligned.
+        using var device = new Device();
+        int[] indexData = { 0, 1, 2 };
+        using var geom = new TriangleGeometry(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) }, indexData, RTCBuildQuality.High);
+        using var child = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        child.AttachGeometry(geom);
+        child.Commit();
+        using var array = new InstanceArray(device, child, 2);
+        var memory = (IntPtr)System.Runtime.InteropServices.NativeMemory.AlignedAlloc(2 * 12 * sizeof(float) + 16, 64);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => array.SetSharedTransformBuffer((float*)memory + 1));
+        }
+        finally
+        {
+            System.Runtime.InteropServices.NativeMemory.AlignedFree((void*)memory);
+        }
+    }
+
+    [Fact]
+    public unsafe void InstanceArray_SetSharedTransformBuffer_PositionsInstancesFromCallerMemory()
+    {
+        using var device = new Device();
+        int[] indexData = { 0, 1, 2 };
+        using var geom = new TriangleGeometry(device, new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) }, indexData, RTCBuildQuality.High);
+        using var child = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        child.AttachGeometry(geom);
+        child.Commit();
+        var memory = (float*)System.Runtime.InteropServices.NativeMemory.AlignedAlloc(2 * 12 * sizeof(float), 16);
+        try
+        {
+            // Two 3x4 row-major transforms: identity and a translation by (2, 0, 0).
+            var transforms = new M34f[] { (M34f)Affine3f.Identity, (M34f)Affine3f.Translation(2, 0, 0) };
+            fixed (M34f* source = transforms)
+                Buffer.MemoryCopy(source, memory, 2 * 12 * sizeof(float), 2 * 12 * sizeof(float));
+            using var array = new InstanceArray(device, child, 2);
+            array.SetSharedTransformBuffer(memory);
+            array.Commit();
+            using var scene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+            scene.AttachGeometry(array);
+            scene.Commit();
+
+            for (uint element = 0; element < 2; element++)
+            {
+                var hit = new RayHit();
+                Assert.True(scene.Intersect(new V3f(2 * element + 0.25f, 0.25f, 1), new V3f(0, 0, -1), ref hit));
+                Assert.Equal(element, hit.InstancePrimitiveId);
+            }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.NativeMemory.AlignedFree(memory);
+        }
+    }
+
     [Theory]
     [InlineData(RTCBuildQuality.Low)]
     [InlineData(RTCBuildQuality.Medium)]

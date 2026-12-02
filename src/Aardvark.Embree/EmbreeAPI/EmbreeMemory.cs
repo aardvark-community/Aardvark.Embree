@@ -142,6 +142,16 @@ public static class EmbreeMemory
     }
 
     /// <summary>
+    /// Validates that a shared instance-array transform buffer is 16-byte aligned.
+    /// The Embree manual requires only 4 bytes for shared buffers, but Embree 4.5.0 on Linux
+    /// crashes with transform buffers that are not 16-byte aligned (measured).
+    /// </summary>
+    public static void ValidateTransformBufferAlignment(IntPtr transformsPtr, string context = null)
+    {
+        ValidateAlignment(transformsPtr, 16, "Instance transform buffer", context);
+    }
+
+    /// <summary>
     /// Validates that an RTCQuaternionDecomposition pointer meets the 16-byte alignment requirement.
     /// </summary>
     public static void ValidateQuaternionDecompositionAlignment(IntPtr decompositionPtr, string context = null)
