@@ -944,6 +944,8 @@ Building requires the .NET 10 SDK (`global.json`). Tests and examples target `ne
 
 For a local Release package, run `./scripts/Pack.ps1` with the .NET 8 runtime also installed for aardpack. The script builds directly, then packages with aardpack's build and release steps disabled; it creates no tags or GitHub releases. `./scripts/Test-Package.ps1` verifies metadata, all embedded native-file hashes, and an isolated package consumer. The PR packaging workflow runs these checks on Windows and Linux. The publishing workflow explicitly enables GitHub release creation and pushes the packages when the release branches are updated.
 
+NuGet.org uploads use [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) through GitHub OIDC. Configure the repository variable `NUGET_USER` with the NuGet publishing account's profile username (not its email address). In that account's NuGet.org Trusted Publishing settings, create a policy for GitHub owner `aardvark-community`, repository `Aardvark.Embree`, and workflow file `publish.yml` (filename only), leaving Environment blank. Select the package owner and allow new versions of `Aardvark.Embree`. This NuGet.org setup requires an authenticated package-owner account; `gh` configures only the GitHub side. The workflow exchanges an OIDC token for a short-lived push credential immediately before uploading; no stored NuGet API key is used. On retries, uploads reuse the package from the existing GitHub release.
+
 ```bash
 # Windows
 .\build.cmd
