@@ -14,6 +14,14 @@ internal static class NativeContract
     private static readonly Lazy<Dictionary<string, long>> values = new(ReadProbe);
     public static long Value(string key) => values.Value[key];
 
+    public static List<KeyValuePair<string, long>> ValuesWithPrefix(string prefix)
+    {
+        var result = new List<KeyValuePair<string, long>>();
+        foreach (var entry in values.Value)
+            if (entry.Key.StartsWith(prefix, StringComparison.Ordinal)) result.Add(entry);
+        return result;
+    }
+
     private static Dictionary<string, long> ReadProbe()
     {
         var executable = Path.Combine(AppContext.BaseDirectory,
@@ -57,15 +65,29 @@ public class StructSizeValidationTests
             typeof(RTCFilterFunctionNArguments), typeof(RTCIntersectFunctionNArguments), typeof(RTCOccludedFunctionNArguments),
             typeof(RTCQuaternionDecomposition), typeof(RTCCollision), typeof(RTCDisplacementFunctionNArguments),
             typeof(RTCBuildPrimitive), typeof(RTCBuildArguments),
+            typeof(RTCInterpolateArguments), typeof(RTCInterpolateNArguments),
         };
         return types.Select(type => new object[] { type });
     }
+
+    [Fact]
+    public void NativeTypes_MatchStructuresMeasuredByProbe()
+    {
+        var probed = new SortedSet<string>();
+        foreach (var entry in NativeContract.ValuesWithPrefix("sizeof.")) probed.Add(entry.Key.Substring("sizeof.".Length));
+        var managed = new SortedSet<string>();
+        foreach (var row in NativeTypes()) managed.Add(NativeTypeName((Type)row[0]));
+        Assert.Equal(probed, managed);
+    }
+
+    private static string NativeTypeName(Type type) =>
+        type == typeof(RTCFilterFunction1Arguments) ? nameof(RTCFilterFunctionNArguments) : type.Name;
 
     [Theory]
     [MemberData(nameof(NativeTypes))]
     public void ManagedLayout_MatchesNativeCompiler(Type type)
     {
-        var nativeType = type == typeof(RTCFilterFunction1Arguments) ? nameof(RTCFilterFunctionNArguments) : type.Name;
+        var nativeType = NativeTypeName(type);
         Assert.Equal(NativeContract.Value($"sizeof.{nativeType}"), Marshal.SizeOf(type));
         foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
         {
@@ -91,6 +113,36 @@ public class StructSizeValidationTests
         };
         return field;
     }
+
+    /// <summary>
+    /// Reverse check: every native field offset lies inside the byte range of a public managed field.
+    /// A composite managed field (e.g. RTCRay.org) covers several native fields.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NativeTypes))]
+    public void NativeFields_AreCoveredByManagedPublicFields(Type type)
+    {
+        var nativeFields = NativeContract.ValuesWithPrefix($"offsetof.{NativeTypeName(type)}.");
+        Assert.NotEmpty(nativeFields);
+        var managedFields = type.GetFields(BindingFlags.Instance | BindingFlags.Public);
+        var uncovered = new List<string>();
+        foreach (var nativeField in nativeFields)
+        {
+            var covered = false;
+            foreach (var field in managedFields)
+            {
+                var start = Marshal.OffsetOf(type, field.Name).ToInt64();
+                if (start <= nativeField.Value && nativeField.Value < start + FieldSize(field.FieldType)) covered = true;
+            }
+            if (!covered) uncovered.Add($"{nativeField.Key}={nativeField.Value}");
+        }
+        Assert.Empty(uncovered);
+    }
+
+    private static int FieldSize(Type type) =>
+        type.IsPointer ? IntPtr.Size :
+        type.IsEnum ? Marshal.SizeOf(Enum.GetUnderlyingType(type)) :
+        Marshal.SizeOf(type);
 
     [Fact]
     public void NativeConfigurationAndRayFlags_MatchBindings()
