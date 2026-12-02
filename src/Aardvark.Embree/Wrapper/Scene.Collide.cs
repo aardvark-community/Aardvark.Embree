@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace Aardvark.Embree;
@@ -33,49 +35,48 @@ public partial class Scene
     }
 
     /// <summary>
-    /// Performs collision detection between this scene and another scene.
-    /// Returns all pairs of overlapping primitives between the two scenes.
+    /// Collects the candidate primitive pairs between this scene and another scene (Embree <c>rtcCollide</c>).
     /// </summary>
     /// <param name="otherScene">The other scene to test collision against</param>
-    /// <returns>List of collision results</returns>
-    public unsafe List<CollisionResult> Collide(Scene otherScene)
+    /// <returns>Candidate pairs; ID 0 refers to this scene, ID 1 to <paramref name="otherScene"/>.</returns>
+    /// <remarks>See <see cref="Collide(Scene, Action{CollisionResult})"/> for requirements and pair semantics.</remarks>
+    /// <exception cref="NotSupportedException">A scene contains geometry other than <see cref="UserGeometry"/>.</exception>
+    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. this scene is not committed.</exception>
+    public List<CollisionResult> Collide(Scene otherScene)
     {
-        ThrowIfDisposed();
-        if (otherScene == null)
-            throw new ArgumentNullException(nameof(otherScene));
         var results = new List<CollisionResult>();
-        var resultsHandle = GCHandle.Alloc(results, GCHandleType.Normal);
-
-        try
-        {
-            // Create callback delegate and pin it to prevent GC during native call
-            // The delegate must stay alive for the entire duration of rtcCollide
-            var callback = new RTCCollideFunc(CollideCallback);
-            var callbackHandle = GCHandle.Alloc(callback, GCHandleType.Normal);
-
-            try
-            {
-                var callbackPtr = Marshal.GetFunctionPointerForDelegate(callback);
-                EmbreeAPI.rtcCollide(Handle, otherScene.Handle, callbackPtr, GCHandle.ToIntPtr(resultsHandle));
-            }
-            finally
-            {
-                callbackHandle.Free();
-            }
-
-            return results;
-        }
-        finally
-        {
-            resultsHandle.Free();
-        }
+        Collide(otherScene, results.Add);
+        return results;
     }
 
     /// <summary>
-    /// Performs collision detection with a custom callback for each collision.
+    /// Invokes a callback for each candidate primitive pair between this scene and another scene (Embree <c>rtcCollide</c>).
     /// </summary>
     /// <param name="otherScene">The other scene to test collision against</param>
-    /// <param name="callback">Callback invoked for each overlapping primitive pair</param>
+    /// <param name="callback">Callback invoked for each candidate pair; ID 0 refers to this scene, ID 1 to <paramref name="otherScene"/>.</param>
+    /// <remarks>
+    /// <para>
+    /// Both scenes must be committed and contain only <see cref="UserGeometry"/>; Embree supports no other geometry type here.
+    /// A scene without enabled primitives yields no pairs.
+    /// </para>
+    /// <para>
+    /// Pairs are candidates from a traversal of both BVHs on primitive bounds. With <see cref="RTCBuildQuality.Medium"/> and
+    /// <see cref="RTCBuildQuality.High"/> they are exactly the pairs whose bounds overlap or touch. <see cref="RTCBuildQuality.Low"/>
+    /// reports every such pair but may add pairs whose bounds are disjoint, and so may a collision of two scenes holding one
+    /// primitive each. Test the primitives themselves in the callback if exact contact matters.
+    /// </para>
+    /// <para>
+    /// Colliding a scene with itself reports every pair of distinct overlapping primitives in both orders and never pairs
+    /// a primitive with itself.
+    /// </para>
+    /// <para>
+    /// Embree traverses on its worker threads, so the callback runs on those threads. Invocations are serialized: the callback
+    /// never runs concurrently with itself. If the callback throws, no further invocations happen and the first exception is
+    /// rethrown after the traversal.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="NotSupportedException">A scene contains geometry other than <see cref="UserGeometry"/>.</exception>
+    /// <exception cref="InvalidOperationException">Embree reported an error, e.g. this scene is not committed.</exception>
     public unsafe void Collide(Scene otherScene, Action<CollisionResult> callback)
     {
         ThrowIfDisposed();
@@ -83,90 +84,41 @@ public partial class Scene
             throw new ArgumentNullException(nameof(otherScene));
         if (callback == null)
             throw new ArgumentNullException(nameof(callback));
-        var callbackHandle = GCHandle.Alloc(callback, GCHandleType.Normal);
 
-        try
+        var unsupported = m_geometries.Values.Concat(otherScene.m_geometries.Values).FirstOrDefault(g => g is not UserGeometry);
+        if (unsupported != null)
+            throw new NotSupportedException($"Scene.Collide supports only UserGeometry (Embree rtcCollide); found {unsupported.GetType().Name}.");
+
+        // Embree crashes when the second scene has no primitives and reports "scene not committed" for an empty first scene.
+        if (Bounds.IsInvalid || otherScene.Bounds.IsInvalid)
+            return;
+
+        var gate = new object();
+        Exception callbackException = null;
+        RTCCollideFunc collide = (_, collisions, count) =>
         {
-            // Create and pin the native callback delegate
-            var collideFunc = new RTCCollideFunc(CollideCallbackAction);
-            var funcHandle = GCHandle.Alloc(collideFunc, GCHandleType.Normal);
-
-            try
+            lock (gate)
             {
-                var funcPtr = Marshal.GetFunctionPointerForDelegate(collideFunc);
-                EmbreeAPI.rtcCollide(Handle, otherScene.Handle, funcPtr, GCHandle.ToIntPtr(callbackHandle));
+                if (callbackException != null)
+                    return;
+                try
+                {
+                    for (uint i = 0; i < count; i++)
+                        callback(new CollisionResult(collisions[i].geomID0, collisions[i].primID0, collisions[i].geomID1, collisions[i].primID1));
+                }
+                catch (Exception e)
+                {
+                    callbackException = e;
+                }
             }
-            finally
-            {
-                funcHandle.Free();
-            }
-        }
-        finally
-        {
-            callbackHandle.Free();
-        }
-    }
+        };
+        EmbreeAPI.rtcCollide(Handle, otherScene.Handle, Marshal.GetFunctionPointerForDelegate(collide), IntPtr.Zero);
+        GC.KeepAlive(collide);
 
-    /// <summary>
-    /// Native callback for collecting collisions into a list.
-    /// Receives an array of RTCCollision structs from Embree.
-    /// </summary>
-    private static unsafe void CollideCallback(IntPtr userPtr, RTCCollision* collisions, uint numCollisions)
-    {
-        try
-        {
-            var gch = GCHandle.FromIntPtr(userPtr);
-            var results = (List<CollisionResult>)gch.Target;
-
-            // Process all collisions in the array
-            var count = (int)numCollisions;
-            for (int i = 0; i < count; i++)
-            {
-                var collision = collisions[i];
-                results.Add(new CollisionResult(
-                    collision.geomID0,
-                    collision.primID0,
-                    collision.geomID1,
-                    collision.primID1
-                ));
-            }
-        }
-        catch (Exception ex)
-        {
-            // Log exception but don't propagate to native code
-            Aardvark.Base.Report.Warn($"[Embree] Exception in CollideCallback: {ex}");
-        }
-    }
-
-    /// <summary>
-    /// Native callback for invoking user-provided action for each collision.
-    /// Receives an array of RTCCollision structs from Embree.
-    /// </summary>
-    private static unsafe void CollideCallbackAction(IntPtr userPtr, RTCCollision* collisions, uint numCollisions)
-    {
-        try
-        {
-            var gch = GCHandle.FromIntPtr(userPtr);
-            var callback = (Action<CollisionResult>)gch.Target;
-
-            // Invoke callback for each collision in the array
-            var count = (int)numCollisions;
-            for (int i = 0; i < count; i++)
-            {
-                var collision = collisions[i];
-                var result = new CollisionResult(
-                    collision.geomID0,
-                    collision.primID0,
-                    collision.geomID1,
-                    collision.primID1
-                );
-                callback(result);
-            }
-        }
-        catch (Exception ex)
-        {
-            // Log exception but don't propagate to native code
-            Aardvark.Base.Report.Warn($"[Embree] Exception in CollideCallbackAction: {ex}");
-        }
+        var error = EmbreeAPI.rtcGetDeviceError(m_device.Handle);
+        if (callbackException != null)
+            ExceptionDispatchInfo.Capture(callbackException).Throw();
+        if (error != RTCDeviceError.None)
+            throw new InvalidOperationException($"[Embree] {error}: rtcCollide - {Marshal.PtrToStringAnsi(EmbreeAPI.rtcGetDeviceLastErrorMessage(m_device.Handle))}");
     }
 }
