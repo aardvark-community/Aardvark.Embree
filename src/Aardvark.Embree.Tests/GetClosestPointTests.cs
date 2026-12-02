@@ -99,18 +99,13 @@ public class GetClosestPointTests
         scene.AttachGeometry(geometry);
         scene.Commit();
 
-        // Embree's rtcPointQuery uses the radius as a BVH traversal bound, not a hard cutoff.
-        // It may still find geometry beyond the initial radius during traversal.
-        // Test that when geometry is found, the distance is reasonable.
+        // The closest point on the hypotenuse is (0.5, 0.5, 0), at distance sqrt(4.5) < 10.
         var query = new V3f(2, 2, 0);
         var result = scene.GetClosestPoint(query, maxRadius: 10.0f);
 
-        if (result.IsValid)
-        {
-            // If found, distance should be less than initial maxRadius (before callback tightening)
-            Assert.True(result.DistanceSquared < 100.0f); // 10^2
-        }
-        // Embree may or may not find it depending on BVH bounds and traversal
+        Assert.True(result.IsValid);
+        Assert.Equal(4.5f, result.DistanceSquared, 4);
+        Assert.Equal(new V3f(0.5f, 0.5f, 0), result.Point);
     }
 
     [Fact(DisplayName = "GetClosestPoint finds correct geometry in multi-geometry scene")]
