@@ -13,7 +13,7 @@
 - remove the ImageSharp test dependency (NU1902/NU1903 vulnerability warnings); build executable projects into separate output directories
 - remove the RenderSimple test and its Aardvark.SceneGraph test dependency
 - build with the .NET 10 SDK; tests and examples target net10.0, the library stays netstandard2.0
-- update Aardvark.Base to 5.3.28 (the package's minimum), paket to 12.0.0, xunit.runner.visualstudio, coverlet.collector, Microsoft.NET.Test.Sdk and the GitHub Actions
+- update Aardvark.Base to 5.3.28 (the package's minimum), paket to 12.0.0, xunit.runner.visualstudio, coverlet.collector, Microsoft.NET.Test.Sdk and the GitHub Actions; Aardvark.Base's System.* dependencies stay on 10.x
 - enforce test exit codes in CI and publish test results and measured managed coverage
 - align version, migration, testing, README and native dependency documentation with the code
 
