@@ -76,7 +76,7 @@ public class InstanceGeometry : EmbreeGeometry
     /// <param name="geometry">Geometry to instance</param>
     /// <param name="transform">Transform to apply to the instance</param>
     /// <param name="quality">Build quality for the internal scene</param>
-    /// <param name="sceneFlags">Flags for the internal scene. <see cref="RTCSceneFlags.ContextFilterFunction"/> is always added, because Embree runs argument filter functions only inside instanced scenes that have it.</param>
+    /// <param name="sceneFlags">Flags for the internal scene. <see cref="RTCSceneFlags.ContextFilterFunction"/> is always added: the Embree manual requires it on every instanced scene for argument filter functions, and without it rtcIntersect4/8/16 and rtcOccluded4/8/16 skip the filter inside the instance.</param>
     public InstanceGeometry(Device device, EmbreeGeometry geometry, Affine3f transform, RTCBuildQuality quality = RTCBuildQuality.High, RTCSceneFlags sceneFlags = RTCSceneFlags.None)
         : base(device, RTCGeometryType.Instance)
     {
