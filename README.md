@@ -281,21 +281,54 @@ using var grid = new GridGeometry(device, vertices, width, height, RTCBuildQuali
 
 ### User-Defined Geometry
 
+The callbacks receive native pointers and require an `unsafe` context. This example intersects a unit sphere at the origin (single rays, N = 1):
+
 ```csharp
 using var device = new Device();
 
-// boundsFunc: Embree calls this to build the BVH; return conservative AABB
+// boundsFunc: Embree calls this to build the BVH; return a conservative AABB
 RTCBoundsFunction boundsFunc = (args) =>
 {
-    var bounds = (RTCBounds*)args.bounds_o;
-    bounds->lower_x = -1.0f; bounds->lower_y = -1.0f; bounds->lower_z = -1.0f;
-    bounds->upper_x = 1.0f; bounds->upper_y = 1.0f; bounds->upper_z = 1.0f;
+    var bounds = args->bounds_o;
+    bounds->lower = new V3f(-1.0f, -1.0f, -1.0f);
+    bounds->upper = new V3f(1.0f, 1.0f, 1.0f);
 };
 
-// intersectFunc: Embree calls this when a ray enters the AABB; you compute the actual hit
-RTCIntersectFunction intersectFunc = (args) =>
+// intersectFunc: Embree calls this when a ray enters the AABB; write tfar and the hit on a hit
+RTCIntersectFunction intersectFunc = (RTCIntersectFunctionNArguments* args) =>
 {
-    // Your intersection logic: compute hit.t, hit.u, hit.v and set args.valid if ray hits
+    var rayhit = (RTCRayHit*)args->rayhit;
+    var ray = &rayhit->ray;
+
+    var ox = ray->org.X;
+    var oy = ray->org.Y;
+    var oz = ray->org.Z;
+    var dx = ray->dir.X;
+    var dy = ray->dir.Y;
+    var dz = ray->dir.Z;
+
+    // Ray-sphere intersection: |O + tD|^2 = 1
+    var a = dx * dx + dy * dy + dz * dz;
+    var b = 2.0f * (ox * dx + oy * dy + oz * dz);
+    var c = ox * ox + oy * oy + oz * oz - 1.0f;
+
+    var discriminant = b * b - 4.0f * a * c;
+    if (discriminant >= 0)
+    {
+        var t = (-b - (float)Math.Sqrt(discriminant)) / (2.0f * a);
+        if (t >= ray->tnear && t <= ray->tfar)
+        {
+            var hit = &rayhit->hit;
+            ray->tfar = t;
+            hit->geomID = args->geomID;
+            hit->primID = 0;
+            hit->uv.X = 0.5f;
+            hit->uv.Y = 0.5f;
+            hit->Ng.X = ox + t * dx;
+            hit->Ng.Y = oy + t * dy;
+            hit->Ng.Z = oz + t * dz;
+        }
+    }
 };
 
 using var userGeom = new UserGeometry(
@@ -307,33 +340,25 @@ using var userGeom = new UserGeometry(
 );
 ```
 
-### Zero-Copy Span<T> API
+### Span<T> Updates
 
-Span overloads copy directly into Embree buffers, avoiding intermediate array allocations:
+Geometry constructors take `ReadOnlyMemory<T>` (arrays convert implicitly). Update methods also accept `ReadOnlySpan<T>` and copy straight into the existing Embree buffer, so update data can live on the stack:
 
 ```csharp
 using var device = new Device();
 
-// stackalloc avoids heap allocation entirely
-Span<V3f> vertices = stackalloc V3f[3]
-{
-    new V3f(0, 0, 0),
-    new V3f(1, 0, 0),
-    new V3f(0, 1, 0)
-};
-
-Span<int> indices = stackalloc int[3] { 0, 1, 2 };
-
-// Data copied directly to Embree-managed memory; no intermediate heap array
+var vertices = new V3f[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) };
+var indices = new[] { 0, 1, 2 };
 using var geometry = new TriangleGeometry(device, vertices, indices, RTCBuildQuality.High);
 
-Span<CurveVertex> curveVerts = stackalloc CurveVertex[2]
+// stackalloc: no heap allocation for the new positions
+Span<V3f> moved = stackalloc V3f[3]
 {
-    new CurveVertex(new V3f(0, 0, 0), 0.1f),
-    new CurveVertex(new V3f(1, 0, 0), 0.1f)
+    new V3f(0, 0, 1),
+    new V3f(1, 0, 1),
+    new V3f(0, 1, 1)
 };
-Span<uint> curveIndices = stackalloc uint[1] { 0 };
-using var curve = new RoundLinearCurveGeometry(device, curveVerts, curveIndices, RTCBuildQuality.High);
+geometry.UpdateVertices(moved);
 ```
 
 ### Motion Blur
@@ -382,6 +407,20 @@ bool intersected = scene.Intersect(
 );
 
 // N time steps for non-linear motion (e.g., acceleration, curved paths)
+var verticesT2 = new V3f[]
+{
+    new V3f(-1, -1, 6),
+    new V3f(1, -1, 6),
+    new V3f(0, 1, 6)
+};
+
+var verticesT3 = new V3f[]
+{
+    new V3f(-1, -1, 8),
+    new V3f(1, -1, 8),
+    new V3f(0, 1, 8)
+};
+
 var timeSteps = new ReadOnlyMemory<V3f>[]
 {
     new ReadOnlyMemory<V3f>(verticesT0),
@@ -527,36 +566,31 @@ var faces = new uint[] { 4 };
 using var subdiv = new SubdivisionGeometry(device, vertices, indices, faces,
     RTCBuildQuality.High, RTCSubdivisionMode.SmoothBoundary, 4.0f);
 
-// Set displacement function for procedural height mapping
-unsafe
+// Procedural height mapping; the callback receives native pointers (unsafe context)
+RTCDisplacementFunctionN displacementFunc = (args) =>
 {
-    RTCDisplacementFunctionN displacementFunc = (args) =>
+    var N = (int)args->N;
+    var u = args->u;
+    var v = args->v;
+    var Ng_x = args->Ng_x;
+    var Ng_y = args->Ng_y;
+    var Ng_z = args->Ng_z;
+    var posX = args->P_x;
+    var posY = args->P_y;
+    var posZ = args->P_z;
+
+    for (int i = 0; i < N; i++)
     {
-        var N = (int)args->N;
-        var u = args->u;
-        var v = args->v;
-        var Ng_x = args->Ng_x;
-        var Ng_y = args->Ng_y;
-        var Ng_z = args->Ng_z;
-        var posX = args->x;
-        var posY = args->y;
-        var posZ = args->z;
+        float height = (float)(Math.Sin(u[i] * 5.0f) * Math.Cos(v[i] * 5.0f)) * 0.2f;
 
-        for (int i = 0; i < N; i++)
-        {
-            // Sample height map or procedural function
-            float height = (float)(Math.Sin(u[i] * 5.0f) * Math.Cos(v[i] * 5.0f)) * 0.2f;
+        // Displace along normal
+        posX[i] += Ng_x[i] * height;
+        posY[i] += Ng_y[i] * height;
+        posZ[i] += Ng_z[i] * height;
+    }
+};
 
-            // Displace along normal
-            posX[i] += Ng_x[i] * height;
-            posY[i] += Ng_y[i] * height;
-            posZ[i] += Ng_z[i] * height;
-        }
-    };
-
-    subdiv.SetDisplacementFunction(displacementFunc);
-}
-
+subdiv.SetDisplacementFunction(displacementFunc);
 subdiv.Commit(); // Must commit after setting displacement function
 ```
 
@@ -840,10 +874,10 @@ Zero allocation, zero copy, direct CPU cache access.
 - `RoundBSplineCurveGeometry`, `FlatBSplineCurveGeometry`, `NormalOrientedBSplineCurveGeometry`
 - `RoundHermiteCurveGeometry`, `FlatHermiteCurveGeometry`, `NormalOrientedHermiteCurveGeometry`
 - `RoundCatmullRomCurveGeometry`, `FlatCatmullRomCurveGeometry`, `NormalOrientedCatmullRomCurveGeometry`
-- `RoundLinearCurveGeometry`, `FlatLinearCurveGeometry`, `NormalOrientedLinearCurveGeometry`
+- `RoundLinearCurveGeometry`, `FlatLinearCurveGeometry`, `ConeLinearCurveGeometry`
 - All curve types support:
-  - `UpdateVertices(ReadOnlyMemory<CurveVertex>)` / `UpdateVertices(ReadOnlySpan<CurveVertex>)` - Update curve data
-  - `GetVertexDataPointer()` - Direct pointer access
+  - `UpdateControlPoints(ReadOnlyMemory<CurveVertex>)` / `UpdateControlPoints(ReadOnlySpan<CurveVertex>)` - Update curve data
+  - `GetControlPointDataPointer()` - Direct pointer access
 
 **Point Geometries:**
 - `SpherePointGeometry(Device, ReadOnlyMemory<Point>, RTCBuildQuality)` - 3D spheres
@@ -852,18 +886,16 @@ Zero allocation, zero copy, direct CPU cache access.
 - `DiscPointGeometry(Device, ReadOnlyMemory<Point>, RTCBuildQuality)` - Flat discs
   - `UpdatePoints(ReadOnlyMemory<Point>)` / `UpdatePoints(ReadOnlySpan<Point>)` - Update point data
   - `GetPointDataPointer()` - Direct pointer access
-- `OrientedDiscPointGeometry(Device, ReadOnlyMemory<OrientedPoint>, RTCBuildQuality)` - Oriented discs
-  - `UpdatePoints(ReadOnlyMemory<OrientedPoint>)` / `UpdatePoints(ReadOnlySpan<OrientedPoint>)` - Update point data
-  - `GetPointDataPointer()` - Direct pointer access
+- `OrientedDiscPointGeometry(Device, ReadOnlyMemory<OrientedPoint>, RTCBuildQuality)` - Oriented discs (no update methods)
 
 **Advanced Geometries:**
 - `SubdivisionGeometry(Device, vertices, indices, faces, RTCBuildQuality)` - Catmull-Clark subdivision
-- `GridGeometry(Device, ReadOnlyMemory<V3f> vertices, width, height, RTCBuildQuality)` - Grid meshes
+- `GridGeometry(Device, ReadOnlyMemory<V3f> vertices, ReadOnlyMemory<RTCGrid> grids, RTCBuildQuality)` - Grid meshes
 - `MotionBlurGeometry(Device, verticesT0, verticesT1, indices, RTCBuildQuality)` - Linear motion blur
   - `MotionBlurGeometry(Device, vertexTimeSteps[], indices, RTCBuildQuality)` - Multi-segment motion blur
   - `SetTimeRange(float startTime, float endTime)` - Control visibility over time
 - `InstanceGeometry(Device, EmbreeGeometry geometry, Affine3f transform, RTCBuildQuality quality)` - Instanced geometry with transforms
-- `UserGeometry(Device, RTCBoundFunction, RTCIntersectFunction, ...)` - Custom geometry
+- `UserGeometry(Device, uint primitiveCount, RTCBoundsFunction, RTCIntersectFunction, RTCOccludedFunction = null, object userData = null, RTCBuildQuality = Medium)` - Custom geometry
 
 ### Buffers
 - `EmbreeBuffer<T>.Create(Device, ReadOnlyMemory<T>)` - Geometry data buffer
@@ -871,10 +903,10 @@ Zero allocation, zero copy, direct CPU cache access.
 - `GetDataPointer()` - Direct pointer access for advanced scenarios
 
 ### Interpolation
-- `InterpolatePosition(uint primID, float u, float v)` - Interpolate vertex position
-- `InterpolateNormal(uint primID, float u, float v)` - Interpolate vertex normal
-- `InterpolateWithDerivatives(uint primID, float u, float v, out V3f pos, out V3f dPdu, out V3f dPdv)` - With partial derivatives
-- `InterpolateBatch(uint[] primIDs, float[] us, float[] vs)` - Batch interpolation
+Extension methods on `Scene`:
+- `InterpolatePosition(uint geometryId, uint primitiveId, float u, float v)` - Interpolate vertex position
+- `InterpolateWithDerivatives(uint geometryId, uint primitiveId, float u, float v, out V3f position, out V3f dPdu, out V3f dPdv)` - With partial derivatives
+- `InterpolateBatch(uint geometryId, uint[] primitiveIds, float[] us, float[] vs)` - Batch interpolation
 
 ### Collision Detection
 - `Scene.Collide(Scene otherScene)` - Find overlapping primitives between two scenes
@@ -914,9 +946,11 @@ Uses Embree 4.5.0 with Intel TBB for multi-threaded BVH traversal. Thread count 
 # Linux/macOS
 ./build.sh
 
-# Tests
-dotnet test --configuration Release
+# Tests: both test projects with TRX results and coverage, against the Debug build above
+pwsh -File scripts/Test.ps1
 ```
+
+`Test.ps1` runs with `--no-build`. See the [test instructions](src/Aardvark.Embree.Tests/README.md) for filters, `-Project` and `-Configuration`.
 
 ## License
 

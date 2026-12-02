@@ -315,9 +315,10 @@ public class ReadmeExampleTests
     [Fact]
     public unsafe void UserGeometry_WithBoundsAndIntersect_WorksCorrectly()
     {
+        // === README code (VERBATIM) ===
         using var device = new Device();
 
-        // === README code with corrected field names for actual API ===
+        // boundsFunc: Embree calls this to build the BVH; return a conservative AABB
         RTCBoundsFunction boundsFunc = (args) =>
         {
             var bounds = args->bounds_o;
@@ -325,9 +326,9 @@ public class ReadmeExampleTests
             bounds->upper = new V3f(1.0f, 1.0f, 1.0f);
         };
 
+        // intersectFunc: Embree calls this when a ray enters the AABB; write tfar and the hit on a hit
         RTCIntersectFunction intersectFunc = (RTCIntersectFunctionNArguments* args) =>
         {
-            // Unit sphere intersection at origin
             var rayhit = (RTCRayHit*)args->rayhit;
             var ray = &rayhit->ray;
 
@@ -391,45 +392,31 @@ public class ReadmeExampleTests
         GC.KeepAlive(intersectFunc);
     }
 
-    // ===== Section 8: Zero-Copy Span API =====
+    // ===== Section 8: Span<T> Updates =====
 
     [Fact]
-    public void ZeroCopySpan_TriangleGeometry_CreatesSuccessfully()
+    public unsafe void SpanUpdate_TriangleGeometry_WritesStackDataIntoEmbreeBuffer()
     {
+        // === README code (VERBATIM) ===
         using var device = new Device();
 
-        // === README shows Span API, but implementation uses arrays ===
-        Span<V3f> vertices = stackalloc V3f[3]
+        var vertices = new V3f[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) };
+        var indices = new[] { 0, 1, 2 };
+        using var geometry = new TriangleGeometry(device, vertices, indices, RTCBuildQuality.High);
+
+        // stackalloc: no heap allocation for the new positions
+        Span<V3f> moved = stackalloc V3f[3]
         {
-            new V3f(0, 0, 0),
-            new V3f(1, 0, 0),
-            new V3f(0, 1, 0)
+            new V3f(0, 0, 1),
+            new V3f(1, 0, 1),
+            new V3f(0, 1, 1)
         };
-
-        Span<int> indices = stackalloc int[3] { 0, 1, 2 };
-
-        using var geometry = new TriangleGeometry(device, vertices.ToArray(), indices.ToArray(), RTCBuildQuality.High);
+        geometry.UpdateVertices(moved);
         // === README code ends ===
 
-        Assert.NotEqual(IntPtr.Zero, geometry.Handle);
-    }
-
-    [Fact]
-    public void ZeroCopySpan_CurveGeometry_CreatesSuccessfully()
-    {
-        using var device = new Device();
-
-        // === README shows Span API, but implementation uses arrays ===
-        Span<CurveVertex> curveVerts = stackalloc CurveVertex[2]
-        {
-            new CurveVertex(new V3f(0, 0, 0), 0.1f),
-            new CurveVertex(new V3f(1, 0, 0), 0.1f)
-        };
-        Span<uint> curveIndices = stackalloc uint[1] { 0 };
-        using var curve = new RoundLinearCurveGeometry(device, curveVerts.ToArray(), curveIndices.ToArray(), RTCBuildQuality.High);
-        // === README code ends ===
-
-        Assert.NotEqual(IntPtr.Zero, curve.Handle);
+        var data = geometry.GetVertexDataPointer();
+        for (int i = 0; i < 3; i++)
+            Assert.Equal(moved[i], data[i]);
     }
 
     // ===== Section 9: Motion Blur =====
@@ -498,7 +485,7 @@ public class ReadmeExampleTests
     {
         using var device = new Device();
 
-        // === README code with complete implementation ===
+        // === README code (VERBATIM, multi-step part) ===
         var verticesT0 = new V3f[]
         {
             new V3f(-1, -1, 2),
@@ -780,9 +767,9 @@ public class ReadmeExampleTests
     [Fact]
     public unsafe void DisplacementMapping_ProceduralHeight_ModifiesGeometry()
     {
+        // === README code (VERBATIM) ===
         using var device = new Device();
 
-        // === README code (field names corrected for actual API) ===
         var vertices = new V3f[]
         {
             new V3f(-1, -1, 0), new V3f(1, -1, 0),
@@ -794,6 +781,7 @@ public class ReadmeExampleTests
         using var subdiv = new SubdivisionGeometry(device, vertices, indices, faces,
             RTCBuildQuality.High, RTCSubdivisionMode.SmoothBoundary, 4.0f);
 
+        // Procedural height mapping; the callback receives native pointers (unsafe context)
         RTCDisplacementFunctionN displacementFunc = (args) =>
         {
             var N = (int)args->N;
@@ -802,14 +790,15 @@ public class ReadmeExampleTests
             var Ng_x = args->Ng_x;
             var Ng_y = args->Ng_y;
             var Ng_z = args->Ng_z;
-            var posX = args->P_x;  // Actual API uses P_x, not x
-            var posY = args->P_y;  // Actual API uses P_y, not y
-            var posZ = args->P_z;  // Actual API uses P_z, not z
+            var posX = args->P_x;
+            var posY = args->P_y;
+            var posZ = args->P_z;
 
             for (int i = 0; i < N; i++)
             {
                 float height = (float)(Math.Sin(u[i] * 5.0f) * Math.Cos(v[i] * 5.0f)) * 0.2f;
 
+                // Displace along normal
                 posX[i] += Ng_x[i] * height;
                 posY[i] += Ng_y[i] * height;
                 posZ[i] += Ng_z[i] * height;
@@ -817,7 +806,7 @@ public class ReadmeExampleTests
         };
 
         subdiv.SetDisplacementFunction(displacementFunc);
-        subdiv.Commit();
+        subdiv.Commit(); // Must commit after setting displacement function
         // === README code ends ===
 
         Assert.NotEqual(IntPtr.Zero, subdiv.Handle);
