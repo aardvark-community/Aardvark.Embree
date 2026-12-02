@@ -177,20 +177,6 @@ public partial class EmbreeAPI
     [DllImport("embree4")]
 		public static extern void rtcInvokeOccludedFilterFromGeometry(ref RTCOccludedFunctionNArguments args, ref RTCFilterFunctionNArguments filterArgs);
 
-    /// <summary>
-		/// Invokes the intersection filter (deprecated, use rtcInvokeIntersectFilterFromGeometry).
-		/// </summary>
-    [Obsolete("Use rtcInvokeIntersectFilterFromGeometry instead")]
-		public static void rtcFilterIntersection(RTCIntersectFunctionNArguments args, RTCFilterFunctionNArguments filterArgs)
-            => rtcInvokeIntersectFilterFromGeometry(ref args, ref filterArgs);
-
-    /// <summary>
-		/// Invokes the occlusion filter (deprecated, use rtcInvokeOccludedFilterFromGeometry).
-		/// </summary>
-    [Obsolete("Use rtcInvokeOccludedFilterFromGeometry instead")]
-		public static void rtcFilterOcclusion(RTCOccludedFunctionNArguments args, RTCFilterFunctionNArguments filterArgs)
-            => rtcInvokeOccludedFilterFromGeometry(ref args, ref filterArgs);
-
 
     /// <summary>
 		/// Sets the instanced scene of an instance geometry.

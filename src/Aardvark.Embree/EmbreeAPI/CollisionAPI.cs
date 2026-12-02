@@ -97,14 +97,4 @@ public partial class EmbreeAPI
         IntPtr scene1,
         IntPtr callback,
         IntPtr userPtr);
-
-    /// <summary>
-    /// Sets a custom collision callback function on a geometry.
-    /// This allows per-geometry collision filtering or custom collision behavior.
-    /// Note: This function may not be available in all Embree builds.
-    /// </summary>
-    /// <param name="geometry">The geometry handle</param>
-    /// <param name="callback">The collision callback function</param>
-    [DllImport("embree4")]
-    public static extern void rtcSetGeometryCollideCallback(IntPtr geometry, IntPtr callback);
 }

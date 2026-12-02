@@ -205,23 +205,6 @@ public static class Collision
 
         scene0.Collide(scene1, callback);
     }
-
-    /// <summary>
-    /// Sets a custom collision callback on a geometry for per-geometry collision filtering.
-    /// Note: This function may not be available in all Embree builds.
-    /// </summary>
-    /// <param name="geometry">The geometry to set the callback on</param>
-    /// <param name="callback">The collision callback delegate</param>
-    public static void SetGeometryCollisionCallback(EmbreeGeometry geometry, RTCCollideFunc callback)
-    {
-        if (geometry == null)
-            throw new ArgumentNullException(nameof(geometry));
-        if (callback == null)
-            throw new ArgumentNullException(nameof(callback));
-
-        var funcPtr = Marshal.GetFunctionPointerForDelegate(callback);
-        EmbreeAPI.rtcSetGeometryCollideCallback(geometry.Handle, funcPtr);
-    }
 }
 
 /// <summary>
