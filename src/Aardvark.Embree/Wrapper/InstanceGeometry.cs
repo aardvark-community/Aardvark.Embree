@@ -73,7 +73,7 @@ public class InstanceGeometry : EmbreeGeometry
     /// <param name="geometry">Geometry to instance</param>
     /// <param name="transform">Transform to apply to the instance</param>
     /// <param name="quality">Build quality for the internal scene</param>
-    /// <param name="sceneFlags">Optional scene flags for advanced configuration (default: None)</param>
+    /// <param name="sceneFlags">Flags for the internal scene. <see cref="RTCSceneFlags.ContextFilterFunction"/> is always added, because Embree runs argument filter functions only inside instanced scenes that have it.</param>
     public InstanceGeometry(Device device, EmbreeGeometry geometry, Affine3f transform, RTCBuildQuality quality = RTCBuildQuality.High, RTCSceneFlags sceneFlags = RTCSceneFlags.None)
         : base(device, RTCGeometryType.Instance)
     {
@@ -82,7 +82,7 @@ public class InstanceGeometry : EmbreeGeometry
         device.CheckError("InstanceGeometry.rtcNewScene");
 
         // Configure scene
-        EmbreeAPI.rtcSetSceneFlags(m_scene, sceneFlags);
+        EmbreeAPI.rtcSetSceneFlags(m_scene, sceneFlags | RTCSceneFlags.ContextFilterFunction);
         EmbreeAPI.rtcSetSceneBuildQuality(m_scene, quality);
 
         // Attach geometry to internal scene

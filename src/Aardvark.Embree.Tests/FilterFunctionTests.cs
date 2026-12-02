@@ -578,4 +578,108 @@ public class FilterFunctionTests
 
         GC.KeepAlive(filter);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public unsafe void ArgumentFilter_RejectAll_AppliesInsideInstances(bool useArray)
+    {
+        using var device = new Device();
+        var indices = new[] { 0, 1, 2 };
+        using var geometry = new TriangleGeometry(device,
+            new[] { new V3f(0, 0, 0), new V3f(1, 0, 0), new V3f(0, 1, 0) }, indices, RTCBuildQuality.High);
+        using var child = new Scene(device, RTCBuildQuality.High, false);
+        using var array = useArray ? new InstanceArray(device, child, 1) : null;
+        using var instance = useArray ? null : new InstanceGeometry(device, geometry, Affine3f.Identity);
+        if (useArray)
+        {
+            child.AttachGeometry(geometry);
+            child.Commit();
+            array.SetTransformBuffer(new[] { Affine3f.Identity });
+            array.Commit();
+        }
+        using var scene = new Scene(device, RTCBuildQuality.High, false);
+        scene.AttachGeometry(useArray ? array : instance);
+        scene.Commit();
+
+        var origin = new V3f(0.25f, 0.25f, 1);
+        var direction = new V3f(0, 0, -1);
+        var hit = new RayHit();
+        Assert.True(scene.Intersect(origin, direction, ref hit));
+        Assert.True(scene.Occluded(origin, direction));
+
+        int calls = 0;
+        RTCFilterFunction rejectAll = args =>
+        {
+            calls++;
+            for (uint i = 0; i < args->N; i++) args->valid[i] = 0;
+        };
+        Assert.False(scene.Intersect(origin, direction, ref hit, filter: rejectAll));
+        Assert.False(scene.Occluded(origin, direction, filter: rejectAll));
+
+        // The wrapper packet methods take no filter, so packets go through the native API.
+        // RTCRayHitN is SoA with N lanes per member: 12 ray members (org_x .. flags), then 9 hit members (Ng_x .. instPrimID).
+        const int tfar = 8, mask = 9, geomID = 18;
+        var intersectArgs = new RTCIntersectArguments
+        {
+            flags = RTCRayQueryFlags.InvokeArgumentFilter,
+            feature_mask = 0xFFFFFFFF,
+            filter = Marshal.GetFunctionPointerForDelegate(rejectAll),
+        };
+        var occludedArgs = new RTCOccludedArguments
+        {
+            flags = RTCRayQueryFlags.InvokeArgumentFilter,
+            feature_mask = 0xFFFFFFFF,
+            filter = Marshal.GetFunctionPointerForDelegate(rejectAll),
+        };
+        var valid = (int*)NativeMemory.AlignedAlloc(16 * sizeof(int), 64);
+        var lanes = (uint*)NativeMemory.AlignedAlloc(21 * 16 * sizeof(uint), 64);
+        var floats = (float*)lanes;
+        try
+        {
+            foreach (var n in new[] { 4, 8, 16 })
+            {
+                foreach (var occluded in new[] { false, true })
+                {
+                    new Span<uint>(lanes, 21 * n).Clear();
+                    for (int i = 0; i < n; i++)
+                    {
+                        valid[i] = -1;
+                        floats[0 * n + i] = origin.X;
+                        floats[1 * n + i] = origin.Y;
+                        floats[2 * n + i] = origin.Z;
+                        floats[4 * n + i] = direction.X;
+                        floats[5 * n + i] = direction.Y;
+                        floats[6 * n + i] = direction.Z;
+                        floats[tfar * n + i] = float.MaxValue;
+                        lanes[mask * n + i] = 0xFFFFFFFF;
+                        lanes[geomID * n + i] = 0xFFFFFFFF;
+                    }
+                    calls = 0;
+                    switch ((n, occluded))
+                    {
+                        case (4, false): EmbreeAPI.rtcIntersect4(valid, scene.Handle, (RTCRayHit4*)lanes, &intersectArgs); break;
+                        case (8, false): EmbreeAPI.rtcIntersect8(valid, scene.Handle, (RTCRayHit8*)lanes, &intersectArgs); break;
+                        case (16, false): EmbreeAPI.rtcIntersect16(valid, scene.Handle, (RTCRayHit16*)lanes, &intersectArgs); break;
+                        case (4, true): EmbreeAPI.rtcOccluded4(valid, scene.Handle, (RTCRay4*)lanes, &occludedArgs); break;
+                        case (8, true): EmbreeAPI.rtcOccluded8(valid, scene.Handle, (RTCRay8*)lanes, &occludedArgs); break;
+                        case (16, true): EmbreeAPI.rtcOccluded16(valid, scene.Handle, (RTCRay16*)lanes, &occludedArgs); break;
+                    }
+                    Assert.True(calls > 0, $"filter not called for width {n}, occluded={occluded}");
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (occluded) Assert.Equal(float.MaxValue, floats[tfar * n + i]);
+                        else Assert.Equal(0xFFFFFFFFu, lanes[geomID * n + i]);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            NativeMemory.AlignedFree(valid);
+            NativeMemory.AlignedFree(lanes);
+        }
+        GC.KeepAlive(rejectAll);
+        Assert.False(device.CheckError("instanced argument filters"));
+    }
 }
