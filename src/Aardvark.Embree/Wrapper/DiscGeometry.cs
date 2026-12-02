@@ -23,19 +23,27 @@ public class DiscGeometry : EmbreeGeometry
     public DiscGeometry(Device device, ReadOnlyMemory<Point> points, RTCBuildQuality quality)
         : base(device, RTCGeometryType.DiscPoint, quality)
     {
-        m_pointCount = points.Length;
-        m_points = EmbreeBuffer.Create(device, points);
+        try
+        {
+            m_pointCount = points.Length;
+            m_points = EmbreeBuffer.Create(device, points);
 
-        // Point vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
-            m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
-        device.CheckError("DiscGeometry.rtcSetGeometryBuffer(Vertex)");
+            // Point vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
+                m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
+            device.CheckError("DiscGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Enable geometry before commit
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("DiscGeometry.rtcEnableGeometry");
+            // Enable geometry before commit
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("DiscGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -53,25 +61,33 @@ public class DiscGeometry : EmbreeGeometry
             pointBuffer.ValidateRange(offset, count, nameof(offset));
         })
     {
-        m_callerOwnsBuffers = true;
+        try
+        {
+            m_callerOwnsBuffers = true;
 
-        m_points = pointBuffer;
-        m_pointCount = count;
-        m_offset = offset;
+            m_points = pointBuffer;
+            m_pointCount = count;
+            m_offset = offset;
 
-        // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
-        // The primitive count is determined by the buffer count parameter.
+            // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
+            // The primitive count is determined by the buffer count parameter.
 
-        // Point vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
-            m_points.Handle, (nuint)offset * (nuint)(sizeof(float) * 4), (nuint)(sizeof(float) * 4), (nuint)count);
-        device.CheckError("DiscGeometry.rtcSetGeometryBuffer(Vertex)");
+            // Point vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4,
+                m_points.Handle, (nuint)offset * (nuint)(sizeof(float) * 4), (nuint)(sizeof(float) * 4), (nuint)count);
+            device.CheckError("DiscGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Enable geometry before commit
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("DiscGeometry.rtcEnableGeometry");
+            // Enable geometry before commit
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("DiscGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -132,10 +148,17 @@ public class DiscGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing && !m_callerOwnsBuffers)
         {
-            m_points.Dispose();
+            m_points?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }

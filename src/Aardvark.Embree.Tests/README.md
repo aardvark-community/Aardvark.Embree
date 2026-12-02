@@ -25,6 +25,7 @@ pwsh -File scripts/Test.ps1 -Project Aardvark.Embree.Tests -Filter "FullyQualifi
 
 - `StructSizeValidationTests` compares 34 managed native structures with `sizeof`/`offsetof` values emitted by a separately compiled C++ probe, in both directions: every public managed field offset matches native, and every native field lies inside a managed field. The probe emits every field of each struct except the private `RTCBounds` padding. It also checks native ray-flag values and context initialization.
 - `NativeExportTests` resolves every `[DllImport]` declaration against the loaded runtime.
+- `ConstructorCleanupTests` injects managed failures after successive resource acquisitions and setup checkpoints, while retaining real Embree calls. It checks matching native releases, exception identity, borrowed-resource survival, native setup errors, memory pinning failures, subclass disposal isolation, and repeated/concurrent user-data disposal.
 - `NativeWriteBoundaryTests` calls Embree with guarded scalar and packet buffers, checks instance-array primitive IDs, validates query contexts, and verifies per-lane point-query user pointers.
 - `DeviceTests` requires the loaded runtime to be exactly 4.5.0, detecting stale extracted libraries.
 - Existing functional tests exercise intersections, occlusion, geometry, motion blur, interpolation, callbacks, alignment, and resource handling.

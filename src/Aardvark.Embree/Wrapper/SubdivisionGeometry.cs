@@ -43,26 +43,34 @@ public class SubdivisionGeometry : EmbreeGeometry
                                RTCBuildQuality quality, RTCSubdivisionMode subdivisionMode = RTCSubdivisionMode.SmoothBoundary, float tessellationRate = 4.0f)
         : base(device, RTCGeometryType.Subdivision, quality)
     {
-        m_vertices = EmbreeBuffer.Create(device, vertices);
-        m_indices = EmbreeBuffer.Create(device, indices);
-        m_faces = EmbreeBuffer.Create(device, faces);
+        try
+        {
+            m_vertices = EmbreeBuffer.Create(device, vertices);
+            m_indices = EmbreeBuffer.Create(device, indices);
+            m_faces = EmbreeBuffer.Create(device, faces);
 
-        // Set vertex buffer (FLOAT3)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
+            // Set vertex buffer (FLOAT3)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
 
-        // Set index buffer
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT, m_indices.Handle, 0, (nuint)sizeof(uint), (nuint)indices.Length);
+            // Set index buffer
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT, m_indices.Handle, 0, (nuint)sizeof(uint), (nuint)indices.Length);
 
-        // Set face buffer (number of vertices per face)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Face, 0, RTCFormat.UINT, m_faces.Handle, 0, (nuint)sizeof(uint), (nuint)faces.Length);
+            // Set face buffer (number of vertices per face)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Face, 0, RTCFormat.UINT, m_faces.Handle, 0, (nuint)sizeof(uint), (nuint)faces.Length);
 
-        // Set subdivision parameters
-        EmbreeAPI.rtcSetGeometrySubdivisionMode(Handle, 0, subdivisionMode);
-        EmbreeAPI.rtcSetGeometryTessellationRate(Handle, tessellationRate);
+            // Set subdivision parameters
+            EmbreeAPI.rtcSetGeometrySubdivisionMode(Handle, 0, subdivisionMode);
+            EmbreeAPI.rtcSetGeometryTessellationRate(Handle, tessellationRate);
 
-        Commit();
+            Commit();
 
-        device.CheckError("Create SubdivisionGeometry");
+            device.CheckError("Create SubdivisionGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -163,16 +171,23 @@ public class SubdivisionGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            m_vertices.Dispose();
-            m_indices.Dispose();
-            m_faces.Dispose();
+            m_vertices?.Dispose();
+            m_indices?.Dispose();
+            m_faces?.Dispose();
             m_edgeCreaseIndices?.Dispose();
             m_edgeCreaseWeights?.Dispose();
             m_vertexCreaseIndices?.Dispose();
             m_vertexCreaseWeights?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }

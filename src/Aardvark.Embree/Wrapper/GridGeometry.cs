@@ -74,28 +74,36 @@ public class GridGeometry : EmbreeGeometry
     public GridGeometry(Device device, ReadOnlyMemory<V3f> vertices, ReadOnlyMemory<RTCGrid> grids, RTCBuildQuality quality)
         : base(device, RTCGeometryType.Grid, quality)
     {
-        m_vertexCount = vertices.Length;
-        m_vertices = EmbreeBuffer.Create(device, vertices);
-        m_grids = EmbreeBuffer.Create(device, grids);
+        try
+        {
+            m_vertexCount = vertices.Length;
+            m_vertices = EmbreeBuffer.Create(device, vertices);
+            m_grids = EmbreeBuffer.Create(device, grids);
 
-        // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
-        // The primitive count is determined by the buffer count parameter.
+            // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
+            // The primitive count is determined by the buffer count parameter.
 
-        // Set vertex buffer (FLOAT3)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3,
-            m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
-        device.CheckError("GridGeometry.rtcSetGeometryBuffer(Vertex)");
+            // Set vertex buffer (FLOAT3)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3,
+                m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
+            device.CheckError("GridGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Set grid buffer (GRID format)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Grid, 0, RTCFormat.GRID,
-            m_grids.Handle, 0, (nuint)12, (nuint)grids.Length);
-        device.CheckError("GridGeometry.rtcSetGeometryBuffer(Grid)");
+            // Set grid buffer (GRID format)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Grid, 0, RTCFormat.GRID,
+                m_grids.Handle, 0, (nuint)12, (nuint)grids.Length);
+            device.CheckError("GridGeometry.rtcSetGeometryBuffer(Grid)");
 
-        // Enable geometry before commit
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("GridGeometry.rtcEnableGeometry");
+            // Enable geometry before commit
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("GridGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -124,32 +132,40 @@ public class GridGeometry : EmbreeGeometry
             gridBuffer.ValidateRange(gridOffset, gridCount, nameof(gridOffset));
         })
     {
-        m_callerOwnsBuffers = true;
+        try
+        {
+            m_callerOwnsBuffers = true;
 
-        m_vertices = vertexBuffer;
-        m_grids = gridBuffer;
-        m_vertexCount = vertexCount;
-        m_vertexOffset = vertexOffset;
-        m_gridOffset = gridOffset;
+            m_vertices = vertexBuffer;
+            m_grids = gridBuffer;
+            m_vertexCount = vertexCount;
+            m_vertexOffset = vertexOffset;
+            m_gridOffset = gridOffset;
 
-        // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
-        // The primitive count is determined by the buffer count parameter.
+            // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
+            // The primitive count is determined by the buffer count parameter.
 
-        // Set vertex buffer (FLOAT3)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3,
-            m_vertices.Handle, (nuint)vertexOffset * (nuint)(sizeof(float) * 3), (nuint)(sizeof(float) * 3), (nuint)vertexCount);
-        device.CheckError("GridGeometry.rtcSetGeometryBuffer(Vertex)");
+            // Set vertex buffer (FLOAT3)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3,
+                m_vertices.Handle, (nuint)vertexOffset * (nuint)(sizeof(float) * 3), (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+            device.CheckError("GridGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Set grid buffer (GRID format)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Grid, 0, RTCFormat.GRID,
-            m_grids.Handle, (nuint)gridOffset * 12, (nuint)12, (nuint)gridCount);
-        device.CheckError("GridGeometry.rtcSetGeometryBuffer(Grid)");
+            // Set grid buffer (GRID format)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Grid, 0, RTCFormat.GRID,
+                m_grids.Handle, (nuint)gridOffset * 12, (nuint)12, (nuint)gridCount);
+            device.CheckError("GridGeometry.rtcSetGeometryBuffer(Grid)");
 
-        // Enable geometry before commit
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("GridGeometry.rtcEnableGeometry");
+            // Enable geometry before commit
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("GridGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -235,11 +251,18 @@ public class GridGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing && !m_callerOwnsBuffers)
         {
-            m_vertices.Dispose();
-            m_grids.Dispose();
+            m_vertices?.Dispose();
+            m_grids?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }

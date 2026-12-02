@@ -155,18 +155,28 @@ public partial class Scene : IDisposable
     /// </example>
     public Scene(Device device, RTCBuildQuality quality, bool dynamic)
     {
-        if (quality == RTCBuildQuality.Refit)
-            throw new ArgumentException("RTCBuildQuality.Refit is not valid for scenes. Use Low, Medium, or High for scenes; Refit applies to geometry updates.", nameof(quality));
+        try
+        {
+            if (quality == RTCBuildQuality.Refit)
+                throw new ArgumentException("RTCBuildQuality.Refit is not valid for scenes. Use Low, Medium, or High for scenes; Refit applies to geometry updates.", nameof(quality));
 
-        m_device = device;
-        Handle = EmbreeAPI.rtcNewScene(device.Handle);
-        m_device.CheckError("Scene.rtcNewScene");
-        var flags = RTCSceneFlags.Robust | RTCSceneFlags.ContextFilterFunction;
-        if (dynamic) flags |= RTCSceneFlags.Dynamic;
-        EmbreeAPI.rtcSetSceneFlags(Handle, flags);
-        m_device.CheckError("Scene.rtcSetSceneFlags");
-        EmbreeAPI.rtcSetSceneBuildQuality(Handle, quality);
-        m_device.CheckError("Scene.rtcSetSceneBuildQuality");
+            m_device = device;
+            Handle = EmbreeAPI.rtcNewScene(device.Handle);
+            NativeConstruction.Acquired("Scene", Handle);
+            NativeConstruction.Checkpoint("acquired Scene");
+            m_device.CheckError("Scene.rtcNewScene");
+            var flags = RTCSceneFlags.Robust | RTCSceneFlags.ContextFilterFunction;
+            if (dynamic) flags |= RTCSceneFlags.Dynamic;
+            EmbreeAPI.rtcSetSceneFlags(Handle, flags);
+            m_device.CheckError("Scene.rtcSetSceneFlags");
+            EmbreeAPI.rtcSetSceneBuildQuality(Handle, quality);
+            m_device.CheckError("Scene.rtcSetSceneBuildQuality");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -384,6 +394,12 @@ public partial class Scene : IDisposable
     /// </remarks>
     protected virtual void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
         lock (m_disposeLock)
         {
             if (m_disposed)
@@ -392,6 +408,7 @@ public partial class Scene : IDisposable
             if (m_handle != IntPtr.Zero)
             {
                 EmbreeAPI.rtcReleaseScene(m_handle);
+                NativeConstruction.Released("Scene", m_handle);
                 m_handle = IntPtr.Zero;
             }
 

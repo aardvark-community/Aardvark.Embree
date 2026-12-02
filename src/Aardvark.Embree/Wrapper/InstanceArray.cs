@@ -60,25 +60,34 @@ public class InstanceArray : EmbreeGeometry
     public InstanceArray(Device device, Scene scene, uint instanceCount, RTCBuildQuality quality = RTCBuildQuality.High)
         : base(device, RTCGeometryType.InstanceArray)
     {
-        if (instanceCount == 0)
-            throw new ArgumentException("Instance count must be greater than zero", nameof(instanceCount));
+        try
+        {
+            if (instanceCount == 0)
+                throw new ArgumentException("Instance count must be greater than zero", nameof(instanceCount));
 
-        m_instanceCount = instanceCount;
-        m_sceneObjects = new[] { scene };  // Keep strong reference to prevent GC
-        m_scenes = new[] { scene.Handle };
+            m_instanceCount = instanceCount;
+            m_sceneObjects = new[] { scene };  // Keep strong reference to prevent GC
+            m_scenes = new[] { scene.Handle };
 
-        // Set the instanced scene
-        EmbreeAPI.rtcSetGeometryInstancedScene(Handle, scene.Handle);
-        device.CheckError("InstanceArray.rtcSetGeometryInstancedScene");
+            // Set the instanced scene
+            EmbreeAPI.rtcSetGeometryInstancedScene(Handle, scene.Handle);
+            device.CheckError("InstanceArray.rtcSetGeometryInstancedScene");
 
-        // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
-        // The instance count is determined by the transform buffer size when committed.
+            // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
+            // The instance count is determined by the transform buffer size when committed.
 
-        // Set build quality
-        EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
+            // Set build quality
+            EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
 
-        // Set single time step (no motion blur by default)
-        EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
+            // Set single time step (no motion blur by default)
+            EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
+            device.CheckError("InstanceArray initialization");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -92,28 +101,37 @@ public class InstanceArray : EmbreeGeometry
     public InstanceArray(Device device, Scene[] scenes, uint instanceCount, RTCBuildQuality quality = RTCBuildQuality.High)
         : base(device, RTCGeometryType.InstanceArray)
     {
-        if (scenes == null || scenes.Length == 0)
-            throw new ArgumentException("Scenes array must not be null or empty", nameof(scenes));
+        try
+        {
+            if (scenes == null || scenes.Length == 0)
+                throw new ArgumentException("Scenes array must not be null or empty", nameof(scenes));
 
-        if (instanceCount == 0)
-            throw new ArgumentException("Instance count must be greater than zero", nameof(instanceCount));
+            if (instanceCount == 0)
+                throw new ArgumentException("Instance count must be greater than zero", nameof(instanceCount));
 
-        m_instanceCount = instanceCount;
-        m_sceneObjects = scenes.ToArray();  // Keep strong references to prevent GC
-        m_scenes = scenes.Select(s => s.Handle).ToArray();
+            m_instanceCount = instanceCount;
+            m_sceneObjects = scenes.ToArray();  // Keep strong references to prevent GC
+            m_scenes = scenes.Select(s => s.Handle).ToArray();
 
-        // Set multiple instanced scenes
-        EmbreeAPI.rtcSetGeometryInstancedScenes(Handle, m_scenes, (nuint)m_scenes.Length);
-        device.CheckError("InstanceArray.rtcSetGeometryInstancedScenes");
+            // Set multiple instanced scenes
+            EmbreeAPI.rtcSetGeometryInstancedScenes(Handle, m_scenes, (nuint)m_scenes.Length);
+            device.CheckError("InstanceArray.rtcSetGeometryInstancedScenes");
 
-        // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
-        // The instance count is determined by the transform buffer size when committed.
+            // Note: rtcSetGeometryPrimitiveCount does not exist in Embree 4.
+            // The instance count is determined by the transform buffer size when committed.
 
-        // Set build quality
-        EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
+            // Set build quality
+            EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
 
-        // Set single time step (no motion blur by default)
-        EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
+            // Set single time step (no motion blur by default)
+            EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
+            device.CheckError("InstanceArray initialization");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -424,6 +442,14 @@ public class InstanceArray : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
             // Buffers are managed by Embree and released when geometry is released
@@ -432,6 +458,5 @@ public class InstanceArray : EmbreeGeometry
             m_scenes = null;
             m_sceneObjects = null;  // Clear strong references (we don't own the scenes)
         }
-        base.Dispose(disposing);
     }
 }

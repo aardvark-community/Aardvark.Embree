@@ -942,6 +942,8 @@ Uses Embree 4.5.0 with Intel TBB for multi-threaded BVH traversal. Thread count 
 
 Building requires the .NET 10 SDK (`global.json`). Tests and examples target `net10.0`; the library targets `netstandard2.0`.
 
+For a local Release package, run `./scripts/Pack.ps1` with the .NET 8 runtime also installed for aardpack. The script builds directly, then packages with aardpack's build and release steps disabled; it creates no tags or GitHub releases. `./scripts/Test-Package.ps1` verifies metadata, all embedded native-file hashes, and an isolated package consumer. The PR packaging workflow runs these checks on Windows and Linux. The publishing workflow explicitly enables GitHub release creation and pushes the packages when the release branches are updated.
+
 ```bash
 # Windows
 .\build.cmd

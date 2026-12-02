@@ -1,4 +1,4 @@
-﻿using Aardvark.Base;
+using Aardvark.Base;
 using System;
 
 namespace Aardvark.Embree;
@@ -41,21 +41,41 @@ public class EmbreeGeometry : IDisposable
     /// <summary>Creates geometry with specified type</summary>
     public EmbreeGeometry(Device device, RTCGeometryType type)
     {
-        m_device = device;
-        Type = type;
-        Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
-        device.CheckError("EmbreeGeometry.rtcNewGeometry");
+        try
+        {
+            m_device = device;
+            Type = type;
+            Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
+            NativeConstruction.Acquired("Geometry", Handle);
+            NativeConstruction.Checkpoint("acquired Geometry");
+            device.CheckError("EmbreeGeometry.rtcNewGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>Creates geometry with specified type and build quality</summary>
     public EmbreeGeometry(Device device, RTCGeometryType type, RTCBuildQuality quality)
     {
-        m_device = device;
-        Type = type;
-        Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
-        device.CheckError("EmbreeGeometry.rtcNewGeometry");
-        EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
-        device.CheckError("EmbreeGeometry.rtcSetGeometryBuildQuality");
+        try
+        {
+            m_device = device;
+            Type = type;
+            Handle = EmbreeAPI.rtcNewGeometry(device.Handle, type);
+            NativeConstruction.Acquired("Geometry", Handle);
+            NativeConstruction.Checkpoint("acquired Geometry");
+            device.CheckError("EmbreeGeometry.rtcNewGeometry");
+            EmbreeAPI.rtcSetGeometryBuildQuality(Handle, quality);
+            device.CheckError("EmbreeGeometry.rtcSetGeometryBuildQuality");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -83,6 +103,12 @@ public class EmbreeGeometry : IDisposable
     /// <summary>Releases unmanaged resources</summary>
     protected virtual void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
         lock (m_disposeLock)
         {
             if (m_disposed)
@@ -91,6 +117,7 @@ public class EmbreeGeometry : IDisposable
             if (m_handle != IntPtr.Zero)
             {
                 EmbreeAPI.rtcReleaseGeometry(m_handle);
+                NativeConstruction.Released("Geometry", m_handle);
                 m_handle = IntPtr.Zero;
             }
 
@@ -159,28 +186,36 @@ public class TriangleGeometry : EmbreeGeometry
     public TriangleGeometry(Device device, ReadOnlyMemory<V3f> vertices, ReadOnlyMemory<int> triangleIndices, RTCBuildQuality quality)
         : base(device, RTCGeometryType.Triangle, quality)
     {
-        m_vertices = EmbreeBuffer.Create(device, vertices);
-        m_indices = EmbreeBuffer.Create(device, triangleIndices);
-        m_vertexCount = vertices.Length;
+        try
+        {
+            m_vertices = EmbreeBuffer.Create(device, vertices);
+            m_indices = EmbreeBuffer.Create(device, triangleIndices);
+            m_vertexCount = vertices.Length;
 
-        // triangle index buffer needs to be UINT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Index)");
-        // triangle vertex needs to be FLOAT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Vertex)");
+            // triangle index buffer needs to be UINT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Index)");
+            // triangle vertex needs to be FLOAT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Set vertex attribute buffer for interpolation (using same vertex buffer)
-        EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
-        device.CheckError("TriangleGeometry.rtcSetGeometryVertexAttributeCount");
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(VertexAttribute)");
+            // Set vertex attribute buffer for interpolation (using same vertex buffer)
+            EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
+            device.CheckError("TriangleGeometry.rtcSetGeometryVertexAttributeCount");
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(VertexAttribute)");
 
-        // Enable geometry before commit (required for interpolation)
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("TriangleGeometry.rtcEnableGeometry");
+            // Enable geometry before commit (required for interpolation)
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("TriangleGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -208,31 +243,39 @@ public class TriangleGeometry : EmbreeGeometry
             indexBuffer.ValidateRange(indexOffset, triangleCount * 3, nameof(indexOffset));
         })
     {
-        m_callerOwnsBuffers = true;
-        m_vertices = vertexBuffer;
-        m_indices = indexBuffer;
-        m_vertexCount = vertexCount;
-        m_vertexOffset = vertexOffset;
-        var vertexByteOffset = (nuint)vertexOffset * (nuint)(sizeof(float) * 3);
+        try
+        {
+            m_callerOwnsBuffers = true;
+            m_vertices = vertexBuffer;
+            m_indices = indexBuffer;
+            m_vertexCount = vertexCount;
+            m_vertexOffset = vertexOffset;
+            var vertexByteOffset = (nuint)vertexOffset * (nuint)(sizeof(float) * 3);
 
-        // triangle index buffer needs to be UINT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 3), (nuint)triangleCount);
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Index)");
-        // triangle vertex needs to be FLOAT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Vertex)");
+            // triangle index buffer needs to be UINT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 3), (nuint)triangleCount);
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Index)");
+            // triangle vertex needs to be FLOAT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(Vertex)");
 
-        // Set vertex attribute buffer for interpolation (using same vertex buffer)
-        EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
-        device.CheckError("TriangleGeometry.rtcSetGeometryVertexAttributeCount");
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
-        device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(VertexAttribute)");
+            // Set vertex attribute buffer for interpolation (using same vertex buffer)
+            EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
+            device.CheckError("TriangleGeometry.rtcSetGeometryVertexAttributeCount");
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertices.Handle, vertexByteOffset, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+            device.CheckError("TriangleGeometry.rtcSetGeometryBuffer(VertexAttribute)");
 
-        // Enable geometry before commit (required for interpolation)
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("TriangleGeometry.rtcEnableGeometry");
+            // Enable geometry before commit (required for interpolation)
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("TriangleGeometry.rtcEnableGeometry");
 
-        Commit();
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -436,6 +479,14 @@ public class TriangleGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
             for (int i = 0; i < m_timeStepBuffers.Count; i++)
@@ -444,10 +495,9 @@ public class TriangleGeometry : EmbreeGeometry
             }
             if (!m_callerOwnsBuffers)
             {
-                m_vertices.Dispose();
-                m_indices.Dispose();
+                m_vertices?.Dispose();
+                m_indices?.Dispose();
             }
         }
-        base.Dispose(disposing);
     }
 }

@@ -90,18 +90,26 @@ public abstract class CurveGeometry : EmbreeGeometry
     protected CurveGeometry(Device device, RTCGeometryType type, ReadOnlyMemory<CurveVertex> vertices, ReadOnlyMemory<uint> indices, RTCBuildQuality quality)
         : base(device, type, quality)
     {
-        m_vertexCount = vertices.Length;
-        m_vertices = EmbreeBuffer.Create(device, vertices);
-        m_indices = EmbreeBuffer.Create(device, indices);
+        try
+        {
+            m_vertexCount = vertices.Length;
+            m_vertices = EmbreeBuffer.Create(device, vertices);
+            m_indices = EmbreeBuffer.Create(device, indices);
 
-        // Curve index buffer
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT, m_indices.Handle, 0, (nuint)sizeof(uint), (nuint)indices.Length);
-        // Curve vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_vertices.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)vertices.Length);
+            // Curve index buffer
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT, m_indices.Handle, 0, (nuint)sizeof(uint), (nuint)indices.Length);
+            // Curve vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_vertices.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)vertices.Length);
 
-        Commit();
+            Commit();
 
-        device.CheckError($"Create {GetType().Name}");
+            device.CheckError($"Create {GetType().Name}");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -161,12 +169,19 @@ public abstract class CurveGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            m_vertices.Dispose();
-            m_indices.Dispose();
+            m_vertices?.Dispose();
+            m_indices?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }
 

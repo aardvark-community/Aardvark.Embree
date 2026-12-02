@@ -38,10 +38,20 @@ public class BVH : IDisposable
     /// <param name="device">The Embree device</param>
     public BVH(Device device)
     {
-        Device = device ?? throw new ArgumentNullException(nameof(device));
-        m_handle = EmbreeAPI.rtcNewBVH(device.Handle);
-        if (m_handle == IntPtr.Zero)
-            throw new InvalidOperationException("Failed to create BVH");
+        try
+        {
+            Device = device ?? throw new ArgumentNullException(nameof(device));
+            m_handle = EmbreeAPI.rtcNewBVH(device.Handle);
+            NativeConstruction.Acquired("BVH", m_handle);
+            NativeConstruction.Checkpoint("acquired BVH");
+            if (m_handle == IntPtr.Zero)
+                throw new InvalidOperationException("Failed to create BVH");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -94,6 +104,12 @@ public class BVH : IDisposable
     /// <inheritdoc/>
     protected virtual void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
         lock (m_disposeLock)
         {
             if (!m_disposed)
@@ -101,6 +117,7 @@ public class BVH : IDisposable
                 if (m_handle != IntPtr.Zero)
                 {
                     EmbreeAPI.rtcReleaseBVH(m_handle);
+                    NativeConstruction.Released("BVH", m_handle);
                     m_handle = IntPtr.Zero;
                 }
                 m_disposed = true;

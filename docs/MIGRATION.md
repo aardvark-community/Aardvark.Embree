@@ -45,6 +45,8 @@ These declarations had no export in the Embree 4 runtime and threw `EntryPointNo
 
 ### Wrapper behavior
 
+- Built-in constructors release their acquired native handles, owned buffers, internal scenes and user-data handles when setup fails. Caller-supplied resources remain owned by the caller. `UserGeometry.Dispose` can be called repeatedly, including concurrently, without freeing its user-data handle twice. Constructor rollback does not invoke subclass disposal overrides; custom subclasses remain responsible for failures in their own constructor bodies.
+
 - `Scene.GetClosestPoint` supports `InstanceGeometry` of a `TriangleGeometry` and `InstanceArray` of scenes that contain only `TriangleGeometry`; instanced triangles are transformed to world space. `maxRadius` is a hard limit. Other geometry, and instances not attached through `Scene.AttachGeometry`, throw `NotSupportedException`.
 - `Scene.ClosestPointInfo` adds `InstanceId` and `InstancePrimitiveId` (0xFFFFFFFF for geometry attached directly); its constructor takes both as additional arguments.
 - `RayHit.InstancePrimitiveId` reports the element hit within an `InstanceArray`, for scalar and packet queries.

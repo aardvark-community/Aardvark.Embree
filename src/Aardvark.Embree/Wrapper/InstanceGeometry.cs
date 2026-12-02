@@ -80,38 +80,48 @@ public class InstanceGeometry : EmbreeGeometry
     public InstanceGeometry(Device device, EmbreeGeometry geometry, Affine3f transform, RTCBuildQuality quality = RTCBuildQuality.High, RTCSceneFlags sceneFlags = RTCSceneFlags.None)
         : base(device, RTCGeometryType.Instance)
     {
-        InstancedGeometry = geometry;
+        try
+        {
+            InstancedGeometry = geometry;
 
-        // Create internal scene to hold the instanced geometry
-        m_scene = EmbreeAPI.rtcNewScene(device.Handle);
-        device.CheckError("InstanceGeometry.rtcNewScene");
+            // Create internal scene to hold the instanced geometry
+            m_scene = EmbreeAPI.rtcNewScene(device.Handle);
+            NativeConstruction.Acquired("Scene", m_scene);
+            NativeConstruction.Checkpoint("acquired Scene");
+            device.CheckError("InstanceGeometry.rtcNewScene");
 
-        // Configure scene
-        EmbreeAPI.rtcSetSceneFlags(m_scene, sceneFlags | RTCSceneFlags.ContextFilterFunction);
-        EmbreeAPI.rtcSetSceneBuildQuality(m_scene, quality);
+            // Configure scene
+            EmbreeAPI.rtcSetSceneFlags(m_scene, sceneFlags | RTCSceneFlags.ContextFilterFunction);
+            EmbreeAPI.rtcSetSceneBuildQuality(m_scene, quality);
 
-        // Attach geometry to internal scene
-        EmbreeAPI.rtcAttachGeometry(m_scene, geometry.Handle);
-        device.CheckError("InstanceGeometry.rtcAttachGeometry");
+            // Attach geometry to internal scene
+            EmbreeAPI.rtcAttachGeometry(m_scene, geometry.Handle);
+            device.CheckError("InstanceGeometry.rtcAttachGeometry");
 
-        // Commit internal scene
-        EmbreeAPI.rtcCommitScene(m_scene);
-        device.CheckError("InstanceGeometry.rtcCommitScene");
+            // Commit internal scene
+            EmbreeAPI.rtcCommitScene(m_scene);
+            device.CheckError("InstanceGeometry.rtcCommitScene");
 
-        // Set this geometry as an instance of the scene
-        EmbreeAPI.rtcSetGeometryInstancedScene(Handle, m_scene);
+            // Set this geometry as an instance of the scene
+            EmbreeAPI.rtcSetGeometryInstancedScene(Handle, m_scene);
 
-        // Set single time step (no motion blur)
-        EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
+            // Set single time step (no motion blur)
+            EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, 1);
 
-        // Set transform
-        Transform = transform;
+            // Set transform
+            Transform = transform;
 
-        // Enable the instance geometry
-        EmbreeAPI.rtcEnableGeometry(Handle);
+            // Enable the instance geometry
+            EmbreeAPI.rtcEnableGeometry(Handle);
 
-        // Commit the instance geometry
-        Commit();
+            // Commit the instance geometry
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -211,6 +221,14 @@ public class InstanceGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
             lock (m_sceneDisposeLock)
@@ -220,9 +238,9 @@ public class InstanceGeometry : EmbreeGeometry
                 if (scene != IntPtr.Zero)
                 {
                     EmbreeAPI.rtcReleaseScene(scene);
+                    NativeConstruction.Released("Scene", scene);
                 }
             }
         }
-        base.Dispose(disposing);
     }
 }

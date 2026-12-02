@@ -94,16 +94,26 @@ public class Device : IDisposable
     /// </example>
     public Device(int threadCount = 0)
     {
-        if (threadCount < 0)
-            throw new ArgumentOutOfRangeException(nameof(threadCount), "Thread count must be non-negative");
+        try
+        {
+            if (threadCount < 0)
+                throw new ArgumentOutOfRangeException(nameof(threadCount), "Thread count must be non-negative");
 
-        ThreadCount = threadCount;
+            ThreadCount = threadCount;
 
-        var config = $"threads={threadCount}";
-        m_handle = EmbreeAPI.rtcNewDevice(config);
-        if (m_handle == IntPtr.Zero)
-            throw new InvalidOperationException($"Embree device creation failed (rtcNewDevice returned null). Config: '{config}'.");
-        CheckError("Device creation");
+            var config = $"threads={threadCount}";
+            m_handle = EmbreeAPI.rtcNewDevice(config);
+            NativeConstruction.Acquired("Device", m_handle);
+            NativeConstruction.Checkpoint("acquired Device");
+            if (m_handle == IntPtr.Zero)
+                throw new InvalidOperationException($"Embree device creation failed (rtcNewDevice returned null). Config: '{config}'.");
+            CheckError("Device creation");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -123,6 +133,7 @@ public class Device : IDisposable
     public void CheckError(string msg)
     {
         ThrowIfDisposed();
+        NativeConstruction.Checkpoint(msg);
         var err = EmbreeAPI.rtcGetDeviceError(Handle);
         if (err == RTCDeviceError.None)
             return;
@@ -322,6 +333,12 @@ public class Device : IDisposable
     /// </remarks>
     protected virtual void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
         lock (m_disposeLock)
         {
             if (m_disposed)
@@ -330,9 +347,12 @@ public class Device : IDisposable
             if (m_handle != IntPtr.Zero)
             {
                 EmbreeAPI.rtcReleaseDevice(m_handle);
+                NativeConstruction.Released("Device", m_handle);
                 m_handle = IntPtr.Zero;
             }
 
+            GC.KeepAlive(m_memoryMonitorCallback);
+            GC.KeepAlive(m_errorCallback);
             m_memoryMonitorCallback = null;
             m_errorCallback = null;
             m_disposed = true;

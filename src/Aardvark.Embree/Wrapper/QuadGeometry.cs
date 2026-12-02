@@ -38,21 +38,29 @@ public class QuadGeometry : EmbreeGeometry
     public QuadGeometry(Device device, ReadOnlyMemory<V3f> vertices, ReadOnlyMemory<int> quadIndices, RTCBuildQuality quality)
         : base(device, RTCGeometryType.Quad, quality)
     {
-        if (quadIndices.Length % 4 != 0)
-            throw new ArgumentException("Quad indices must be a multiple of 4", nameof(quadIndices));
+        try
+        {
+            if (quadIndices.Length % 4 != 0)
+                throw new ArgumentException("Quad indices must be a multiple of 4", nameof(quadIndices));
 
-        m_vertexCount = vertices.Length;
-        m_vertices = EmbreeBuffer.Create(device, vertices);
-        m_indices = EmbreeBuffer.Create(device, quadIndices);
+            m_vertexCount = vertices.Length;
+            m_vertices = EmbreeBuffer.Create(device, vertices);
+            m_indices = EmbreeBuffer.Create(device, quadIndices);
 
-        // quad index buffer needs to be UINT4
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, m_indices.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)(quadIndices.Length / 4));
-        // quad vertex needs to be FLOAT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
+            // quad index buffer needs to be UINT4
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, m_indices.Handle, 0, (nuint)(sizeof(int) * 4), (nuint)(quadIndices.Length / 4));
+            // quad vertex needs to be FLOAT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertices.Length);
 
-        Commit();
+            Commit();
 
-        device.CheckError("Create QuadGeometry");
+            device.CheckError("Create QuadGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -80,20 +88,28 @@ public class QuadGeometry : EmbreeGeometry
             indexBuffer.ValidateRange(indexOffset, quadCount * 4, nameof(indexOffset));
         })
     {
-        m_callerOwnsBuffers = true;
-        m_vertices = vertexBuffer;
-        m_indices = indexBuffer;
-        m_vertexCount = vertexCount;
-        m_vertexOffset = vertexOffset;
+        try
+        {
+            m_callerOwnsBuffers = true;
+            m_vertices = vertexBuffer;
+            m_indices = indexBuffer;
+            m_vertexCount = vertexCount;
+            m_vertexOffset = vertexOffset;
 
-        // quad index buffer needs to be UINT4
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 4), (nuint)quadCount);
-        // quad vertex needs to be FLOAT3
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, (nuint)vertexOffset * sizeof(float) * 3, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+            // quad index buffer needs to be UINT4
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT4, m_indices.Handle, (nuint)indexOffset * sizeof(int), (nuint)(sizeof(int) * 4), (nuint)quadCount);
+            // quad vertex needs to be FLOAT3
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT3, m_vertices.Handle, (nuint)vertexOffset * sizeof(float) * 3, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
 
-        Commit();
+            Commit();
 
-        device.CheckError("Create QuadGeometry");
+            device.CheckError("Create QuadGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -162,11 +178,18 @@ public class QuadGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing && !m_callerOwnsBuffers)
         {
-            m_vertices.Dispose();
-            m_indices.Dispose();
+            m_vertices?.Dispose();
+            m_indices?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }

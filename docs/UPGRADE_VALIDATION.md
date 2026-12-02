@@ -2,6 +2,14 @@
 
 Validation recorded on December 2, 2026 for Aardvark.Embree 0.5.0.
 
+## Constructor cleanup and packaging follow-up
+
+The constructor cleanup follow-up is being validated separately from the historical results below. Windows local validation passed 1,288 main tests and 5 diagnostics in Debug, with 40 constructor-cleanup cases also passing in Release. The initial 29 regression cases all failed before rollback was implemented. The expanded matrix covers every allocating constructor family, including borrowed buffers, both instance-array constructors, motion blur, point and curve geometries, user-data handles, scenes, buffers, devices and BVHs. Faults run only at managed checkpoints, after ownership has been stored. Native release calls are counted through an internal observer scoped to the current execution context; no process-memory estimates are used.
+
+A local Release build produced the package with zero warnings and errors. A fresh Windows consumer passed native version, intersection and occlusion checks, verified package identity/dependencies, and matched SHA-256 for all 21 embedded native files. The new artifact-only PR workflow repeats packaging with `NoDefaultCurrentDirectoryInExePath=1` and runs isolated Windows/Linux consumers. Its CI results will be recorded after the changes are pushed. Publishing itself remains unexecuted.
+
+`scripts/Pack.ps1` builds with `dotnet build` and packages with `aardpack --skip-build --notag --no-release` by default, with `GITHUB_TOKEN` removed during the operation. This bypasses FAKE's PATH modification. The publishing workflow explicitly enables release creation; no merge or publication was performed during validation.
+
 All four GitHub Actions pull-request workflows passed for commit [d09d680](https://github.com/aardvark-community/Aardvark.Embree/commit/d09d680), which contains the fixes from the PR review and builds with the .NET 10 SDK (10.0.404 on every runner): [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356254), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356840), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356357), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46909356098). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings. No test run logged an Embree error; `Device.CheckError` throws for every Embree error.
 
 ## Executed checks
@@ -88,6 +96,6 @@ Problems found during that work were also fixed:
 
 Remaining limits:
 - **Windows-only measurements.** Exported names, collision pair semantics and scalar filter behaviour were measured on Windows x64. The tests that encode them passed on all four platforms.
-- **Constructor failures.** A geometry constructor that fails after creating the native geometry, because Embree reports an error during setup, does not release that geometry. The library has no finalizers. Range validation of the buffer constructors runs before creation.
+- **Custom subclass failures.** Built-in constructors now roll back acquired resources on failure, without calling subclass disposal overrides. A custom subclass must handle a failure in its own constructor body. The library has no finalizers; callers must dispose successfully constructed objects.
 
 Merging and publication remain separate from this validation.

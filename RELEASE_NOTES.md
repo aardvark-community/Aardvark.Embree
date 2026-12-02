@@ -1,4 +1,6 @@
 ### 0.5.0
+- release resources when built-in constructors fail, preserve borrowed resources and original exceptions, and make UserGeometry user-data disposal idempotent
+- validate Release packaging and isolated Windows/Linux package consumers in CI; build directly before aardpack to avoid FAKE's empty PATH entry
 - upgrade bundled CPU libraries and headers to Embree 4.5.0 on Windows x64, Linux x64, and macOS x64/ARM64
 - correct public interop layouts, ray flags, callback marshaling, and pointer-based signatures; direct P/Invoke callers must rebuild and follow the migration guide
 - verify managed layouts against a compiled native probe in both directions and exercise native writes with guarded buffers

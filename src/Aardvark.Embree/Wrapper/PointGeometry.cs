@@ -116,15 +116,23 @@ public class SpherePointGeometry : PointGeometry
     public SpherePointGeometry(Device device, ReadOnlyMemory<Point> points, RTCBuildQuality quality)
         : base(device, RTCGeometryType.SpherePoint, quality)
     {
-        m_pointCount = points.Length;
-        m_points = EmbreeBuffer.Create(device, points);
+        try
+        {
+            m_pointCount = points.Length;
+            m_points = EmbreeBuffer.Create(device, points);
 
-        // Point vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
+            // Point vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
 
-        Commit();
+            Commit();
 
-        device.CheckError("Create SpherePointGeometry");
+            device.CheckError("Create SpherePointGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -184,11 +192,18 @@ public class SpherePointGeometry : PointGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            m_points.Dispose();
+            m_points?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }
 
@@ -215,15 +230,23 @@ public class DiscPointGeometry : PointGeometry
     public DiscPointGeometry(Device device, ReadOnlyMemory<Point> points, RTCBuildQuality quality)
         : base(device, RTCGeometryType.DiscPoint, quality)
     {
-        m_pointCount = points.Length;
-        m_points = EmbreeBuffer.Create(device, points);
+        try
+        {
+            m_pointCount = points.Length;
+            m_points = EmbreeBuffer.Create(device, points);
 
-        // Point vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
+            // Point vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_points.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
 
-        Commit();
+            Commit();
 
-        device.CheckError("Create DiscPointGeometry");
+            device.CheckError("Create DiscPointGeometry");
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -283,11 +306,18 @@ public class DiscPointGeometry : PointGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            m_points.Dispose();
+            m_points?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }
 
@@ -313,29 +343,37 @@ public class OrientedDiscPointGeometry : PointGeometry
     public OrientedDiscPointGeometry(Device device, ReadOnlyMemory<OrientedPoint> points, RTCBuildQuality quality)
         : base(device, RTCGeometryType.OrientedDiscPoint, quality)
     {
-        // Extract positions (with radius) and normals into separate arrays
-        var positions = new Point[points.Length];
-        var normals = new V3f[points.Length];
-
-        var span = points.Span;
-        for (int i = 0; i < points.Length; i++)
+        try
         {
-            positions[i] = new Point(span[i].Position, span[i].Radius);
-            normals[i] = span[i].Normal;
+            // Extract positions (with radius) and normals into separate arrays
+            var positions = new Point[points.Length];
+            var normals = new V3f[points.Length];
+
+            var span = points.Span;
+            for (int i = 0; i < points.Length; i++)
+            {
+                positions[i] = new Point(span[i].Position, span[i].Radius);
+                normals[i] = span[i].Normal;
+            }
+
+            m_positions = EmbreeBuffer.Create(device, positions);
+            m_normals = EmbreeBuffer.Create(device, normals);
+
+            // Point vertex buffer (FLOAT4 = x, y, z, radius)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_positions.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
+
+            // Normal buffer (FLOAT3)
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Normal, 0, RTCFormat.FLOAT3, m_normals.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)normals.Length);
+
+            Commit();
+
+            device.CheckError("Create OrientedDiscPointGeometry");
         }
-
-        m_positions = EmbreeBuffer.Create(device, positions);
-        m_normals = EmbreeBuffer.Create(device, normals);
-
-        // Point vertex buffer (FLOAT4 = x, y, z, radius)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, 0, RTCFormat.FLOAT4, m_positions.Handle, 0, (nuint)(sizeof(float) * 4), (nuint)points.Length);
-
-        // Normal buffer (FLOAT3)
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Normal, 0, RTCFormat.FLOAT3, m_normals.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)normals.Length);
-
-        Commit();
-
-        device.CheckError("Create OrientedDiscPointGeometry");
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -345,11 +383,18 @@ public class OrientedDiscPointGeometry : PointGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            m_positions.Dispose();
-            m_normals.Dispose();
+            m_positions?.Dispose();
+            m_normals?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 
 namespace Aardvark.Embree;
@@ -105,16 +105,28 @@ public class EmbreeBuffer<T> : IDisposable
     /// <param name="data">The data to upload</param>
     public EmbreeBuffer(Device device, ReadOnlyMemory<T> data)
     {
-        Count = data.Length;
-        m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
-        m_originalData = data;
+        try
+        {
+            Count = data.Length;
+            m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
+            m_originalData = data;
 
-        Handle = EmbreeAPI.rtcNewBuffer(device.Handle, m_size);
-        device.CheckError("EmbreeBuffer.rtcNewBuffer");
-        m_dataPtr = EmbreeAPI.rtcGetBufferData(Handle);
-        device.CheckError("EmbreeBuffer.rtcGetBufferData");
+            Handle = EmbreeAPI.rtcNewBuffer(device.Handle, m_size);
 
-        Upload(data);
+            NativeConstruction.Acquired("Buffer", Handle);
+
+            NativeConstruction.Checkpoint("acquired Buffer");
+            device.CheckError("EmbreeBuffer.rtcNewBuffer");
+            m_dataPtr = EmbreeAPI.rtcGetBufferData(Handle);
+            device.CheckError("EmbreeBuffer.rtcGetBufferData");
+
+            Upload(data);
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -124,16 +136,28 @@ public class EmbreeBuffer<T> : IDisposable
     /// <param name="data">The data to upload</param>
     public EmbreeBuffer(Device device, ReadOnlySpan<T> data)
     {
-        Count = data.Length;
-        m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
-        m_originalData = default; // No original data to keep reference to
+        try
+        {
+            Count = data.Length;
+            m_size = (nuint)Marshal.SizeOf(typeof(T)) * (nuint)data.Length;
+            m_originalData = default; // No original data to keep reference to
 
-        Handle = EmbreeAPI.rtcNewBuffer(device.Handle, m_size);
-        device.CheckError("EmbreeBuffer.rtcNewBuffer");
-        m_dataPtr = EmbreeAPI.rtcGetBufferData(Handle);
-        device.CheckError("EmbreeBuffer.rtcGetBufferData");
+            Handle = EmbreeAPI.rtcNewBuffer(device.Handle, m_size);
 
-        Upload(data);
+            NativeConstruction.Acquired("Buffer", Handle);
+
+            NativeConstruction.Checkpoint("acquired Buffer");
+            device.CheckError("EmbreeBuffer.rtcNewBuffer");
+            m_dataPtr = EmbreeAPI.rtcGetBufferData(Handle);
+            device.CheckError("EmbreeBuffer.rtcGetBufferData");
+
+            Upload(data);
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     private unsafe void Upload(ReadOnlyMemory<T> data)
@@ -191,6 +215,12 @@ public class EmbreeBuffer<T> : IDisposable
     /// <inheritdoc/>
     protected virtual void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
         lock (m_disposeLock)
         {
             if (m_disposed)
@@ -199,6 +229,7 @@ public class EmbreeBuffer<T> : IDisposable
             if (m_handle != IntPtr.Zero)
             {
                 EmbreeAPI.rtcReleaseBuffer(m_handle);
+                NativeConstruction.Released("Buffer", m_handle);
                 m_handle = IntPtr.Zero;
             }
 

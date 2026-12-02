@@ -1,0 +1,51 @@
+name: Package validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 8.0.x
+      - name: Build and pack without publishing
+        shell: pwsh
+        env:
+          NoDefaultCurrentDirectoryInExePath: '1'
+          GITHUB_TOKEN: ''
+        run: ./scripts/Pack.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validated-package
+          path: bin/pack/*.nupkg
+          if-no-files-found: error
+  consumer:
+    needs: pack
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: validated-package
+          path: bin/pack
+      - name: Verify package and run isolated consumer
+        shell: pwsh
+        run: ./scripts/Test-Package.ps1

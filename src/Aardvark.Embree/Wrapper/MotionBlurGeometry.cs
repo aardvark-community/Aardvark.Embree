@@ -35,47 +35,56 @@ public class MotionBlurGeometry : EmbreeGeometry
     /// For accelerating/rotating objects, use the multi-segment constructor instead.
     /// </remarks>
     public MotionBlurGeometry(Device device, ReadOnlyMemory<V3f> verticesT0, ReadOnlyMemory<V3f> verticesT1, ReadOnlyMemory<int> triangleIndices, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.Triangle, quality)
-    {
-        if (verticesT0.Length != verticesT1.Length)
-            throw new ArgumentException("Vertex counts must match for all time steps");
-
-        m_timeSteps = 2;
-        m_vertexBuffers = new List<EmbreeBuffer<V3f>>();
-
-        // Set time step count before setting buffers
-        EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, (uint)m_timeSteps);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryTimeStepCount");
-
-        // Create and set vertex buffers for each time step
-        m_vertexBuffers.Add(EmbreeBuffer.Create(device, verticesT0));
-        m_vertexBuffers.Add(EmbreeBuffer.Create(device, verticesT1));
-
-        for (uint i = 0; i < m_timeSteps; i++)
+        : base(device, RTCGeometryType.Triangle, quality, () =>
         {
-            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, i, RTCFormat.FLOAT3, m_vertexBuffers[(int)i].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)verticesT0.Length);
-            device.CheckError($"MotionBlurGeometry.rtcSetGeometryBuffer(Vertex, slot={i})");
+            if (verticesT0.Length != verticesT1.Length)
+                throw new ArgumentException("Vertex counts must match for all time steps");
+        })
+    {
+        try
+        {
+            m_timeSteps = 2;
+            m_vertexBuffers = new List<EmbreeBuffer<V3f>>(m_timeSteps);
+
+            // Set time step count before setting buffers
+            EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, (uint)m_timeSteps);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryTimeStepCount");
+
+            // Create and set vertex buffers for each time step
+            m_vertexBuffers.Add(EmbreeBuffer.Create(device, verticesT0));
+            m_vertexBuffers.Add(EmbreeBuffer.Create(device, verticesT1));
+
+            for (uint i = 0; i < m_timeSteps; i++)
+            {
+                EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, i, RTCFormat.FLOAT3, m_vertexBuffers[(int)i].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)verticesT0.Length);
+                device.CheckError($"MotionBlurGeometry.rtcSetGeometryBuffer(Vertex, slot={i})");
+            }
+
+            // Create and set index buffer (shared across all time steps)
+            m_indices = EmbreeBuffer.Create(device, triangleIndices);
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(Index)");
+
+            // Set vertex attribute buffers for interpolation (only slot 0)
+            EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryVertexAttributeCount");
+
+            // For vertex attributes with motion blur, we only set slot 0
+            // The motion blur interpolation is handled through the vertex buffers
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertexBuffers[0].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)verticesT0.Length);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(VertexAttribute, slot=0)");
+
+            // Enable geometry before commit (required for interpolation)
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("MotionBlurGeometry.rtcEnableGeometry");
+
+            Commit();
         }
-
-        // Create and set index buffer (shared across all time steps)
-        m_indices = EmbreeBuffer.Create(device, triangleIndices);
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(Index)");
-
-        // Set vertex attribute buffers for interpolation (only slot 0)
-        EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryVertexAttributeCount");
-
-        // For vertex attributes with motion blur, we only set slot 0
-        // The motion blur interpolation is handled through the vertex buffers
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertexBuffers[0].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)verticesT0.Length);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(VertexAttribute, slot=0)");
-
-        // Enable geometry before commit (required for interpolation)
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("MotionBlurGeometry.rtcEnableGeometry");
-
-        Commit();
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
     }
 
     /// <summary>
@@ -108,55 +117,64 @@ public class MotionBlurGeometry : EmbreeGeometry
     /// Typical usage: 2 steps (linear), 3-4 steps (curved paths), 5+ steps (complex deformation).
     /// </remarks>
     public MotionBlurGeometry(Device device, ReadOnlyMemory<V3f>[] vertexTimeSteps, ReadOnlyMemory<int> triangleIndices, RTCBuildQuality quality)
-        : base(device, RTCGeometryType.Triangle, quality)
+        : base(device, RTCGeometryType.Triangle, quality, () => ValidateTimeSteps(vertexTimeSteps))
+    {
+        try
+        {
+            int vertexCount = vertexTimeSteps[0].Length;
+
+            m_timeSteps = vertexTimeSteps.Length;
+            m_vertexBuffers = new List<EmbreeBuffer<V3f>>(m_timeSteps);
+
+            // Set time step count before setting buffers
+            EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, (uint)m_timeSteps);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryTimeStepCount");
+
+            // Create and set vertex buffers for each time step
+            for (uint i = 0; i < m_timeSteps; i++)
+            {
+                var buffer = EmbreeBuffer.Create(device, vertexTimeSteps[i]);
+                m_vertexBuffers.Add(buffer);
+                EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, i, RTCFormat.FLOAT3, buffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+                device.CheckError($"MotionBlurGeometry.rtcSetGeometryBuffer(Vertex, slot={i})");
+            }
+
+            // Create and set index buffer (shared across all time steps)
+            m_indices = EmbreeBuffer.Create(device, triangleIndices);
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(Index)");
+
+            // Set vertex attribute buffers for interpolation (only slot 0)
+            EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryVertexAttributeCount");
+
+            // For vertex attributes with motion blur, we only set slot 0
+            // The motion blur interpolation is handled through the vertex buffers
+            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertexBuffers[0].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
+            device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(VertexAttribute, slot=0)");
+
+            // Enable geometry before commit (required for interpolation)
+            EmbreeAPI.rtcEnableGeometry(Handle);
+            device.CheckError("MotionBlurGeometry.rtcEnableGeometry");
+
+            Commit();
+        }
+        catch
+        {
+            ReleaseResources(true);
+            throw;
+        }
+    }
+
+
+    private static void ValidateTimeSteps(ReadOnlyMemory<V3f>[] vertexTimeSteps)
     {
         if (vertexTimeSteps == null || vertexTimeSteps.Length < 2)
             throw new ArgumentException("At least 2 time steps required for motion blur", nameof(vertexTimeSteps));
-
-        int vertexCount = vertexTimeSteps[0].Length;
         foreach (var step in vertexTimeSteps)
-        {
-            if (step.Length != vertexCount)
+            if (step.Length != vertexTimeSteps[0].Length)
                 throw new ArgumentException("Vertex counts must match for all time steps");
-        }
-
-        m_timeSteps = vertexTimeSteps.Length;
-        m_vertexBuffers = new List<EmbreeBuffer<V3f>>();
-
-        // Set time step count before setting buffers
-        EmbreeAPI.rtcSetGeometryTimeStepCount(Handle, (uint)m_timeSteps);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryTimeStepCount");
-
-        // Create and set vertex buffers for each time step
-        for (uint i = 0; i < m_timeSteps; i++)
-        {
-            var buffer = EmbreeBuffer.Create(device, vertexTimeSteps[i]);
-            m_vertexBuffers.Add(buffer);
-            EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Vertex, i, RTCFormat.FLOAT3, buffer.Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
-            device.CheckError($"MotionBlurGeometry.rtcSetGeometryBuffer(Vertex, slot={i})");
-        }
-
-        // Create and set index buffer (shared across all time steps)
-        m_indices = EmbreeBuffer.Create(device, triangleIndices);
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.Index, 0, RTCFormat.UINT3, m_indices.Handle, 0, (nuint)(sizeof(int) * 3), (nuint)(triangleIndices.Length / 3));
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(Index)");
-
-        // Set vertex attribute buffers for interpolation (only slot 0)
-        EmbreeAPI.rtcSetGeometryVertexAttributeCount(Handle, 1);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryVertexAttributeCount");
-
-        // For vertex attributes with motion blur, we only set slot 0
-        // The motion blur interpolation is handled through the vertex buffers
-        EmbreeAPI.rtcSetGeometryBuffer(Handle, RTCBufferType.VertexAttribute, 0, RTCFormat.FLOAT3, m_vertexBuffers[0].Handle, 0, (nuint)(sizeof(float) * 3), (nuint)vertexCount);
-        device.CheckError("MotionBlurGeometry.rtcSetGeometryBuffer(VertexAttribute, slot=0)");
-
-        // Enable geometry before commit (required for interpolation)
-        EmbreeAPI.rtcEnableGeometry(Handle);
-        device.CheckError("MotionBlurGeometry.rtcEnableGeometry");
-
-        Commit();
     }
-
 
     /// <summary>
     /// Sets a custom time range for motion blur geometry.
@@ -188,12 +206,20 @@ public class MotionBlurGeometry : EmbreeGeometry
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        ReleaseResources(disposing);
+    }
+
+    // Also used during construction: never dispatch to an override on a partial object.
+    private void ReleaseResources(bool disposing)
+    {
+        // Release the native parent while callback state and buffers are still alive.
+        base.Dispose(disposing);
         if (disposing)
         {
-            foreach (var buffer in m_vertexBuffers)
-                buffer.Dispose();
-            m_indices.Dispose();
+            if (m_vertexBuffers != null)
+                foreach (var buffer in m_vertexBuffers)
+                    buffer.Dispose();
+            m_indices?.Dispose();
         }
-        base.Dispose(disposing);
     }
 }
