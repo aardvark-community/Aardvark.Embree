@@ -12,10 +12,10 @@ Use it alongside the diagnostics tests under `src/Aardvark.Embree.Tests/Diagnost
 - Check that the Embree and TBB binaries in `libs/Native/Aardvark.Embree/...` match your platform.
 
 ## 3) Validate struct layouts
-- Run `dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter FullyQualifiedName~StructSizeValidationTests`. The build compiles a C++ probe and compares managed sizes and every public field offset with native `sizeof`/`offsetof`.
+- Run `dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter FullyQualifiedName~StructSizeValidationTests`. The build compiles a C++ probe and compares managed sizes and offsets with native `sizeof`/`offsetof` in both directions (every public managed field, and every native field). `NativeExportTests` checks that every `[DllImport]` resolves in the loaded runtime.
 - Use the matching Embree headers in `include/embree4`; never derive the expected native layout solely from the C# declaration. CMake and a platform C++ compiler are required.
 - Run `NativeWriteBoundaryTests` to check guards after actual native intersections and point queries. Managed initialization alone cannot validate native writes.
-- Heap-allocated Embree structs must be aligned to Embree requirements. Use `EmbreeMemory.AllocRayHit` and `EmbreeMemory.ValidateRayHitAlignment` for `RTCRayHit`. For ray packets, use `ValidateRayHit4Alignment`, `ValidateRayHit8Alignment`, and `ValidateRayHit16Alignment`. For point queries and BVH primitives, use `ValidatePointQuery*Alignment` and `ValidateBuildPrimitiveAlignment`.
+- Heap-allocated Embree structs must be aligned to Embree requirements. Use `EmbreeMemory.AllocRayHit` and `EmbreeMemory.ValidateRayHitAlignment` for `RTCRayHit`. For ray packets, use `ValidateRayHit4Alignment`, `ValidateRayHit8Alignment`, and `ValidateRayHit16Alignment`. For point queries, quaternion decompositions and BVH primitives, use `ValidatePointQuery*Alignment`, `ValidateQuaternionDecompositionAlignment` and `ValidateBuildPrimitiveAlignment`.
 
 ## 4) Validate buffers and formats
 - Confirm buffer type, format, stride, and item counts match Embree expectations.

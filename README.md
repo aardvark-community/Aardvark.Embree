@@ -15,7 +15,7 @@ The current source release is **Aardvark.Embree 0.5.0**, bundling **Embree 4.5.0
 - CPU ray tracing bindings and higher-level geometry and scene wrappers
 - ✅ All geometry types: triangles, quads, curves, points, subdivision surfaces, grids, instances, user-defined
 - ✅ Motion blur, ray packets (SIMD), filter functions, displacement mapping, interpolation
-- Collision API declarations are included; collision tests remain explicitly skipped pending validation
+- ✅ Collision detection (`Scene.Collide`) between user-geometry scenes
 
 **Not Implemented:**
 - ❌ GPU/SYCL APIs
@@ -159,7 +159,7 @@ bool intersected = scene.Intersect(
 );
 
 // GetClosestPoint finds the nearest surface point to a query location
-// Note: currently supported for TriangleGeometry attached directly to the scene (instances are not supported).
+// Supports TriangleGeometry, and InstanceGeometry / InstanceArray of TriangleGeometry.
 var result = scene.GetClosestPoint(queryPoint: new V3f(0.5f, 0.5f, 1.0f));
 if (result.IsValid) {
     var point = result.Point;
@@ -856,7 +856,7 @@ Zero allocation, zero copy, direct CPU cache access.
 - `Intersect(V3f origin, V3f direction, ref RayHit hit, ...)` - Ray cast
 - `Intersect(V3f origin, V3f direction, ref RayHit hit, float minT, float maxT, float time, ...)` - Ray cast with motion blur time
 - `Occluded(V3f origin, V3f direction, ...)` - Shadow ray
-- `GetClosestPoint(V3f queryPoint, float maxRadius = float.MaxValue)` - Nearest point (TriangleGeometry only; instances not supported)
+- `GetClosestPoint(V3f queryPoint, float maxRadius = float.PositiveInfinity)` - Nearest point on TriangleGeometry, directly attached or instanced (InstanceGeometry, InstanceArray); `maxRadius` is a hard limit
 - `Bounds` - Scene bounding box
 
 ### Geometry Types
@@ -909,12 +909,12 @@ Extension methods on `Scene`:
 - `InterpolateBatch(uint geometryId, uint[] primitiveIds, float[] us, float[] vs)` - Batch interpolation
 
 ### Collision Detection
-- `Scene.Collide(Scene otherScene)` - Find overlapping primitives between two scenes
-- Returns list of `CollisionResult` with GeometryId and PrimitiveId pairs
+- `Scene.Collide(Scene otherScene)` / `Scene.Collide(Scene otherScene, Action<CollisionResult>)` - Candidate primitive pairs from a bounds traversal of two committed scenes; user geometry only (`NotSupportedException` otherwise)
+- `CollisionResult` holds GeometryId/PrimitiveId for both scenes. Embree runs the callback on its worker threads; the wrapper serializes the invocations
 
 ### Data Structures
-- `RayHit` - Intersection result (T, Normal, Coord, PrimitiveId, GeometryId, InstanceId)
-- `ClosestPointInfo` - Point query result (IsValid, Point, UV, DistanceSquared, GeomID, PrimID)
+- `RayHit` - Intersection result (T, Normal, Coord, PrimitiveId, GeometryId, InstanceId, InstancePrimitiveId)
+- `ClosestPointInfo` - Point query result (IsValid, Point, UV, DistanceSquared, GeomID, PrimID, InstanceId, InstancePrimitiveId)
 - `CurveVertex` - Curve control point (Position, Radius)
 - `Point` - Point with position and radius
 - `OrientedPoint` - Point with position, radius, and normal

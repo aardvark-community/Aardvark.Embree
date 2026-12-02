@@ -9,21 +9,22 @@ From the repository root:
 ```powershell
 dotnet tool restore
 dotnet paket restore
-dotnet build src/Aardvark.Embree.sln -m:1 -p:AardvarkBuildForceNativeRepack=true
+dotnet build src/Aardvark.Embree.sln
 pwsh -File scripts/Test.ps1
 ```
 
-The script runs both test projects separately, collects managed coverage from the main suite, and writes per-project TRX results under `TestResults`. On Windows, `powershell -File scripts/Test.ps1` also works. A nonzero test-command exit code, aborted run, missing results, or zero executed tests fails validation. A passing summary from another project cannot override failure.
+The script runs both test projects separately, collects managed coverage from the main suite, and writes per-project TRX results under `TestResults`. On Windows, `powershell -File scripts/Test.ps1` also works. A nonzero test-command exit code, aborted run, missing results, or zero executed tests fails validation. A passing summary from another project cannot override failure. After replacing native binaries, rebuild with `-p:AardvarkBuildForceNativeRepack=true` (see [native provenance](../../docs/NATIVE_DEPENDENCIES.md)).
 
-For a focused native check:
+`-Configuration` (default `Debug`) must match the build. `-Filter` takes a `dotnet test` filter; use `-Project` to run one project, so that a filter matching only that project does not trip the zero-executed check of the other:
 
 ```powershell
-dotnet test src/Aardvark.Embree.Tests/Aardvark.Embree.Tests.csproj --filter "FullyQualifiedName~StructSizeValidationTests|FullyQualifiedName~NativeWriteBoundaryTests"
+pwsh -File scripts/Test.ps1 -Project Aardvark.Embree.Tests -Filter "FullyQualifiedName~StructSizeValidationTests|FullyQualifiedName~NativeWriteBoundaryTests|FullyQualifiedName~NativeExportTests"
 ```
 
 ## What is verified
 
-- `StructSizeValidationTests` compares 32 managed native structures and their public field offsets with values emitted by a separately compiled C++ probe. It also checks native ray-flag values and context initialization.
+- `StructSizeValidationTests` compares 34 managed native structures with `sizeof`/`offsetof` values emitted by a separately compiled C++ probe, in both directions: every public managed field offset matches native, and every native field lies inside a managed field. The probe emits every field of each struct except the private `RTCBounds` padding. It also checks native ray-flag values and context initialization.
+- `NativeExportTests` resolves every `[DllImport]` declaration against the loaded runtime.
 - `NativeWriteBoundaryTests` calls Embree with guarded scalar and packet buffers, checks instance-array primitive IDs, validates query contexts, and verifies per-lane point-query user pointers.
 - `DeviceTests` requires the loaded runtime to be exactly 4.5.0, detecting stale extracted libraries.
 - Existing functional tests exercise intersections, occlusion, geometry, motion blur, interpolation, callbacks, alignment, and resource handling.
@@ -35,7 +36,7 @@ CI uploads TRX files and `coverage.cobertura.xml` as platform-specific artifacts
 
 API availability, test pass rate, managed coverage, native layout compatibility, and native write boundaries are separate checks. Test counts and skips should be read from the current TRX artifacts rather than historical hard-coded totals.
 
-Existing collision tests and one direct shared-buffer instance-array diagnostic remain explicitly skipped. The macOS ARM64 workflow retains its existing `Infinite` and `FlatBSpline` name exclusions. No new exclusions are introduced by the upgrade.
+One test remains skipped: the direct shared-buffer instance-array diagnostic (`DirectPInvoke_InstanceArray_SetSharedBuffer`), recorded as crashing on Linux; its root cause is not established. The macOS ARM64 workflow retains its existing `Infinite` and `FlatBSpline` name exclusions. No new exclusions are introduced by the upgrade.
 
 ## Investigating crashes
 

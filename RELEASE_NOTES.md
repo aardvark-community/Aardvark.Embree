@@ -1,9 +1,15 @@
 ### 0.5.0
 - upgrade bundled CPU libraries and headers to Embree 4.5.0 on Windows x64, Linux x64, and macOS x64/ARM64
 - correct public interop layouts, ray flags, callback marshaling, and pointer-based signatures; direct P/Invoke callers must rebuild and follow the migration guide
-- verify managed layouts against a compiled native probe and exercise native writes with guarded buffers
+- verify managed layouts against a compiled native probe in both directions and exercise native writes with guarded buffers
+- remove bindings without a native export: rtcSetGeometryCollideCallback, Collision.SetGeometryCollisionCallback, rtcSetGeometryTransform2 and helpers, rtcFilterIntersection, rtcFilterOcclusion; a test resolves every remaining DllImport
+- fix rtcInterpolateN (RTCInterpolateNArguments), rtcInvoke*FilterFromGeometry (callback argument pointers) and rtcSetGeometryTransformQuaternion (validated 16-byte aligned pointer)
+- GetClosestPoint supports InstanceGeometry and InstanceArray of triangle meshes, honours maxRadius, and reports InstanceId/InstancePrimitiveId
+- RayHit reports InstancePrimitiveId; InstanceGeometry enables argument filters inside its scene
+- Scene.Collide accepts only user geometry, rejects uncommitted scenes, serializes callbacks (results were lost under Embree's parallel traversal) and rethrows callback exceptions; collision tests enabled
+- remove the ImageSharp test dependency (NU1902/NU1903 vulnerability warnings); build executable projects into separate output directories
 - enforce test exit codes in CI and publish test results and measured managed coverage
-- align version, migration, testing, and native dependency documentation
+- align version, migration, testing, README and native dependency documentation with the code
 
 ### 0.4.2
 - enforce Embree alignment requirements across ray/hit, point query, and BVH APIs

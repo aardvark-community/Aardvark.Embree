@@ -2,7 +2,7 @@
 
 ## Aardvark.Embree 0.4.x to 0.5.0
 
-Version 0.5.0 updates the bundled CPU runtime from Embree 4.4.0 to 4.5.0 on all four supported platforms. High-level scene and geometry method signatures remain unchanged. Direct P/Invoke callers must rebuild because this release corrects existing binding mismatches; these fields were already present in native Embree 4.4.0.
+Version 0.5.0 updates the bundled CPU runtime from Embree 4.4.0 to 4.5.0 on all four supported platforms. Direct P/Invoke callers must rebuild because this release corrects existing binding mismatches; these fields were already present in native Embree 4.4.0. High-level changes are listed under [Wrapper behavior](#wrapper-behavior).
 
 ### Native layouts
 
@@ -26,12 +26,31 @@ Initialize contexts with `EmbreeAPI.rtcInitRayQueryContext(ref context)` or `Emb
 ### Signatures and callbacks
 
 - Use the pointer-based `rtcPointQuery4/8/16` overloads, with an aligned validity-mask array, query and context pointers, and an array of per-lane user pointers. The unsafe by-value overloads have been removed.
-- Pass the quaternion decomposition by `ref` to `rtcSetGeometryTransformQuaternion`.
-- Pass both argument structures by `ref` to `rtcInvokeIntersectFilterFromGeometry` and `rtcInvokeOccludedFilterFromGeometry`.
+- `rtcSetGeometryTransformQuaternion` takes an `RTCQuaternionDecomposition*`. Native declares the struct `RTC_ALIGN(16)`; a pointer that is not 16-byte aligned throws `InvalidOperationException` (`EmbreeMemory.ValidateQuaternionDecompositionAlignment`).
+- `rtcInvokeIntersectFilterFromGeometry` and `rtcInvokeOccludedFilterFromGeometry` take the `RTCIntersectFunctionNArguments*` / `RTCOccludedFunctionNArguments*` pointer the callback received and an `RTCFilterFunctionNArguments*`. Embree reads internal fields behind the public arguments, so a copy must never be passed.
+- `rtcInterpolateN` takes `ref RTCInterpolateNArguments`, matching native `rtcInterpolateN(const RTCInterpolateNArguments*)`; the previous 12-argument binding did not match the native signature. Outputs are in SOA layout.
 - Collision callbacks receive a `uint` count, matching native `unsigned int`, rather than `UIntPtr`.
 - Point-query, memory-monitor, and progress callbacks explicitly marshal C++ booleans as one byte. Apply the same convention to custom delegate declarations.
 
-Point-query return values report whether a callback reduced the query radius; a false return does not necessarily mean that no callback ran or no geometry was visited.
+Point-query return values report whether a callback returned true, i.e. claimed to have reduced the query radius; a false return does not mean that no callback ran or no geometry was visited.
+
+### Removed bindings
+
+These declarations had no export in the Embree 4 runtime and threw `EntryPointNotFoundException` on every call:
+- `EmbreeAPI.rtcSetGeometryCollideCallback` and `Collision.SetGeometryCollisionCallback`
+- `EmbreeAPI.rtcSetGeometryTransform2` and its `float[]`, `RowMajor` and `ColumnMajor` helpers; use `rtcSetGeometryTransform` per time step
+- `EmbreeAPI.rtcFilterIntersection` and `rtcFilterOcclusion`; use `rtcInvokeIntersectFilterFromGeometry` / `rtcInvokeOccludedFilterFromGeometry`
+
+`NativeExportTests` resolves every remaining `[DllImport]` against the loaded runtime.
+
+### Wrapper behavior
+
+- `Scene.GetClosestPoint` supports `InstanceGeometry` of a `TriangleGeometry` and `InstanceArray` of scenes that contain only `TriangleGeometry`; instanced triangles are transformed to world space. `maxRadius` is a hard limit. Other geometry, and instances not attached through `Scene.AttachGeometry`, throw `NotSupportedException`.
+- `Scene.ClosestPointInfo` adds `InstanceId` and `InstancePrimitiveId` (0xFFFFFFFF for geometry attached directly); its constructor takes both as additional arguments.
+- `RayHit.InstancePrimitiveId` reports the element hit within an `InstanceArray`, for scalar and packet queries.
+- `InstanceGeometry` always adds `RTCSceneFlags.ContextFilterFunction` to its internal scene. Embree requires the flag on every instanced scene; without it, packet queries skipped argument filters inside the instance.
+- `Scene.Collide` accepts only geometry of type `RTCGeometryType.User`, which is all `rtcCollide` supports; other geometry throws `NotSupportedException` (triangle scenes previously crashed the process). An uncommitted scene throws `InvalidOperationException`; a scene without primitives yields no pairs. Results are candidate pairs from a bounds traversal. Embree invokes the callback from its worker threads; the wrapper now serializes invocations, which previously lost results. An exception thrown by the callback is rethrown after the traversal instead of being logged.
+- `EmbreeGeometry.Type` exposes the native geometry type.
 
 See [native dependencies](NATIVE_DEPENDENCIES.md) for runtime provenance and [test instructions](../src/Aardvark.Embree.Tests/README.md) for independent layout and coverage checks.
 
