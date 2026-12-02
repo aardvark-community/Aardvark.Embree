@@ -1,6 +1,8 @@
 name: Package validation
 
 on:
+  push:
+    branches-ignore: [master, embree4]
   pull_request:
   workflow_dispatch:
 
