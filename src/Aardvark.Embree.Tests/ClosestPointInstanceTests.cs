@@ -58,6 +58,29 @@ public class ClosestPointInstanceTests
         Assert.Equal(0u, result.InstancePrimitiveId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MaxRadius_IsWorldSpaceLimit(bool instanced)
+    {
+        // A single-primitive BVH is a root leaf, so Embree calls back without testing the radius.
+        var transform = Affine3f.Translation(0, 0, 3) * Affine3f.Scale(0.5f);
+        using var device = new Device();
+        using var mesh = new TriangleGeometry(device,
+            instanced ? unitTriangle : Array.ConvertAll(unitTriangle, v => transform.TransformPos(v)), oneTriangle, RTCBuildQuality.High);
+        using var instance = instanced ? new InstanceGeometry(device, mesh, transform) : null;
+        using var scene = new Scene(device, RTCBuildQuality.High, dynamic: false);
+        scene.AttachGeometry(instanced ? instance : mesh);
+        scene.Commit();
+
+        var outside = scene.GetClosestPoint(V3f.Zero, maxRadius: 2.9f);
+        Assert.False(outside.IsValid);
+        Assert.Equal(float.PositiveInfinity, outside.DistanceSquared);
+        var inside = scene.GetClosestPoint(V3f.Zero, maxRadius: 3.1f);
+        Assert.True(inside.IsValid);
+        AssertClose(new V3f(0, 0, 3), inside.Point);
+    }
+
     [Fact]
     public void MixedScene_ResolvesDirectAndInstancedPrimitives()
     {

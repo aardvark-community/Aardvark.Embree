@@ -74,7 +74,7 @@ public unsafe partial class Scene
         EmbreeMemory.ValidatePointQueryAlignment((IntPtr)pq, "Scene.GetClosestPoint");
         EmbreeMemory.ValidatePointQueryContextAlignment((IntPtr)ctx, "Scene.GetClosestPoint");
 
-        var state = new NearestState(this, queryPoint);
+        var state = new NearestState(this, queryPoint, maxRadius);
         var gch = GCHandle.Alloc(state, GCHandleType.Normal);
 
         // Create callback delegate and pin it to prevent GC during native call
@@ -112,11 +112,12 @@ public unsafe partial class Scene
     }
 
     // --------- per-query scratch ------------
-    private sealed class NearestState(Scene scene, V3f q)
+    private sealed class NearestState(Scene scene, V3f q, float maxRadius)
     {
         public readonly Scene Scene = scene;
         public readonly IntPtr SceneHandle = scene.Handle;
         public readonly V3f Query = q;
+        public readonly float MaxDistSq = maxRadius * maxRadius;
         public float BestDistSq = float.PositiveInfinity;
         public V3f BestPoint;
         public V2f BestUV;
@@ -168,8 +169,9 @@ public unsafe partial class Scene
             }
 
             // The query is in world space, so distance and radius are world space as well.
+            // Embree also calls back for primitives outside the radius (e.g. all primitives of a root leaf).
             V3f cp = ClosestPointOnTriangle(st.Query, p0, p1, p2, out float d2, out float u, out float v);
-            if (d2 >= st.BestDistSq) return false;
+            if (d2 >= st.BestDistSq || d2 > st.MaxDistSq) return false;
 
             st.BestDistSq = d2;
             st.BestPoint = cp;
