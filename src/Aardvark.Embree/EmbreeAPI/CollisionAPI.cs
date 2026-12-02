@@ -13,7 +13,7 @@ public partial class EmbreeAPI
     /// <param name="context">Query context with instance stack</param>
     /// <param name="queryFunc">Callback function invoked for each potential closest primitive</param>
     /// <param name="userPtr">User data pointer passed to callback</param>
-    /// <returns>True if a callback reduced a query radius</returns>
+    /// <returns>True if a callback returned true to report that it reduced a query radius</returns>
     [DllImport("embree4")]
     [return: MarshalAs(UnmanagedType.I1)]
     public static unsafe extern bool rtcPointQuery(
@@ -32,7 +32,7 @@ public partial class EmbreeAPI
     /// <param name="context">Query context with instance stack</param>
     /// <param name="queryFunc">Callback function invoked for each potential closest primitive</param>
     /// <param name="userPtr">Array of 4 user data pointers passed to callbacks</param>
-    /// <returns>True if a callback reduced a query radius</returns>
+    /// <returns>True if a callback returned true to report that it reduced a query radius</returns>
     [DllImport("embree4")]
     [return: MarshalAs(UnmanagedType.I1)]
     public static unsafe extern bool rtcPointQuery4(
@@ -52,7 +52,7 @@ public partial class EmbreeAPI
     /// <param name="context">Query context with instance stack</param>
     /// <param name="queryFunc">Callback function invoked for each potential closest primitive</param>
     /// <param name="userPtr">Array of 8 user data pointers passed to callbacks</param>
-    /// <returns>True if a callback reduced a query radius</returns>
+    /// <returns>True if a callback returned true to report that it reduced a query radius</returns>
     [DllImport("embree4")]
     [return: MarshalAs(UnmanagedType.I1)]
     public static unsafe extern bool rtcPointQuery8(
@@ -72,7 +72,7 @@ public partial class EmbreeAPI
     /// <param name="context">Query context with instance stack</param>
     /// <param name="queryFunc">Callback function invoked for each potential closest primitive</param>
     /// <param name="userPtr">Array of 16 user data pointers passed to callbacks</param>
-    /// <returns>True if a callback reduced a query radius</returns>
+    /// <returns>True if a callback returned true to report that it reduced a query radius</returns>
     [DllImport("embree4")]
     [return: MarshalAs(UnmanagedType.I1)]
     public static unsafe extern bool rtcPointQuery16(

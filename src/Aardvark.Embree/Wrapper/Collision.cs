@@ -56,7 +56,7 @@ public static class Collision
     /// <param name="maxRadius">Maximum search radius (default: infinite)</param>
     /// <param name="callback">User callback invoked for each potential closest primitive</param>
     /// <param name="userPtr">User data pointer passed to callback</param>
-    /// <returns>True if the query was successful</returns>
+    /// <returns>True if a callback returned true to report that it reduced the query radius; it does not indicate whether a primitive was found.</returns>
     public static unsafe bool PointQuery(
         Scene scene,
         V3f queryPoint,
@@ -109,7 +109,7 @@ public static class Collision
     /// <param name="maxRadii">Array of 4 maximum search radii</param>
     /// <param name="callback">User callback invoked for each potential closest primitive</param>
     /// <param name="userPtrs">Array of 4 user data pointers passed to callbacks</param>
-    /// <returns>True if the query was successful</returns>
+    /// <returns>True if a callback returned true to report that it reduced the query radius; it does not indicate whether a primitive was found.</returns>
     public static unsafe bool PointQuery4(
         Scene scene,
         V3f[] points,

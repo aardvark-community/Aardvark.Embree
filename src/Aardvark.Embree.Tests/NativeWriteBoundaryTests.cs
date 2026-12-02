@@ -149,6 +149,25 @@ public unsafe class NativeWriteBoundaryTests
         Assert.Equal(shrinkRadius ? 0.5f : 100f, query->radius);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void PointQuery_ReturnsWhatCallbackReportsNotWhetherRadiusChanged(bool callbackResult, bool shrinkRadius)
+    {
+        using var device = new Device();
+        using var geometry = Triangle(device);
+        using var scene = new Scene(device, RTCBuildQuality.High, false);
+        scene.AttachGeometry(geometry);
+        scene.Commit();
+        RTCPointQueryFunction callback = (ref RTCPointQueryFunctionArguments args) =>
+        {
+            if (shrinkRadius) ((RTCPointQuery*)args.query)->radius = 0.5f;
+            return callbackResult;
+        };
+        Assert.Equal(callbackResult, Collision.PointQuery(scene, new V3f(0.25f, 0.25f, 1), 100, callback, IntPtr.Zero));
+        Assert.False(device.CheckError("point query return value"));
+    }
+
     [Fact]
     public void PointQueryPacket_UsesPerLanePointersAndPreservesGuards()
     {
