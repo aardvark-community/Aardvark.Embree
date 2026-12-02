@@ -2,37 +2,39 @@
 
 Validation recorded on December 2, 2026 for Aardvark.Embree 0.5.0.
 
-All four GitHub Actions workflows passed for implementation commit [4008903](https://github.com/aardvark-community/Aardvark.Embree/commit/40089034e4f2dacef11fc54d808635aa2ea0bf82): [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46844503554), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46844503053), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46844503283), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46844503250). Their downloaded TRX and coverage artifacts were inspected.
+All four GitHub Actions pull-request workflows passed for commit [bfb0265](https://github.com/aardvark-community/Aardvark.Embree/commit/bfb0265), which contains the fixes from the PR review: [Windows](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595051), [Linux](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595302), [macOS x64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595107), and [macOS ARM64](https://github.com/aardvark-community/Aardvark.Embree/actions/runs/46866595103). Their downloaded TRX and coverage artifacts were inspected, and the build logs contain no compiler, MSBuild or NuGet warnings.
 
 ## Executed checks
 
 | Environment | Main suite | Diagnostic suite | Native contract |
 | --- | --- | --- | --- |
-| Windows x64, .NET 8 (local and CI) | 1,189 passed, 11 existing skips, 0 failures | 5 passed | 32 structures and public offsets matched MSVC |
-| Linux x64, .NET 8 (local WSL and CI) | 1,189 passed, 11 existing skips, 0 failures | 5 passed | 32 structures and public offsets matched GCC |
-| macOS 15 x64, .NET 8 (CI) | 1,189 passed, 11 existing skips, 0 failures | 5 passed | 32 structures and public offsets matched Apple Clang |
-| macOS 15 ARM64, .NET 8 (CI) | 1,170 passed, 11 existing skips, 0 failures; 19 cases excluded by existing filters | 5 passed | 32 structures and public offsets matched Apple Clang |
+| Windows x64, .NET 8 (local and CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched MSVC in both directions; every `[DllImport]` resolved |
+| Linux x64, .NET 8 (CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched GCC in both directions; every `[DllImport]` resolved |
+| macOS 15 x64, .NET 8 (CI) | 1,241 passed, 1 skip, 0 failures | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
+| macOS 15 ARM64, .NET 8 (CI) | 1,222 passed, 1 skip, 0 failures; 19 cases excluded by existing filters | 5 passed | 34 structures matched Apple Clang in both directions; every `[DllImport]` resolved |
 
-The five diagnostic tests return early on non-macOS platforms; their passing status on Windows/Linux does not validate their macOS-specific paths. Both macOS jobs executed those paths successfully. The scalar/packet guard tests and contract tests passed on all four platforms. CI logs confirmed AMD64 and ARM64 test processes on the respective macOS runners.
+"Both directions" means every public managed field offset equals the native `offsetof`, and every native field lies inside a public managed field. The skipped test is `DirectPInvoke_InstanceArray_SetSharedBuffer`, recorded as crashing on Linux. Its root cause is not established.
 
-All platform runs completed without the historical crash-diagnostic workaround. This is an observation, not proof of the cause of earlier crashes. No new test exclusions were added. The existing macOS ARM64 `Infinite` and `FlatBSpline` filters excluded 19 cases in that run.
+The five diagnostic tests return early on non-macOS platforms, so their passing status on Windows and Linux does not validate their macOS-specific paths. Both macOS jobs passed them. No new test exclusions were added; the existing macOS ARM64 `Infinite` and `FlatBSpline` filters excluded 19 cases.
 
-The release build also passed all 46 focused native-contract, native-write, context, flag, and runtime-version checks on Windows. The guard cases cover scalar and packet intersections, instance-array primitive IDs, regular and array instance point-query contexts, per-lane query user pointers, quaternion pointer passing, and argument filters across a collection.
+The Windows Release build passed all 86 focused native-contract, export and native-write checks (`StructSizeValidationTests`, `NativeExportTests`, `NativeWriteBoundaryTests`).
 
 ## Measured managed coverage
 
 | Platform | Lines covered | Branches covered |
 | --- | --- | --- |
-| Windows x64 | 2,165 / 2,994 (72.31%) | 416 / 698 (59.59%) |
-| Linux x64 | 2,165 / 2,994 (72.31%) | 416 / 698 (59.59%) |
-| macOS x64 | 2,166 / 2,994 (72.34%) | 416 / 698 (59.59%) |
-| macOS ARM64 | 2,162 / 2,994 (72.21%) | 416 / 698 (59.59%) |
+| Windows x64 | 2,256 / 2,956 (76.31%) | 462 / 696 (66.37%) |
+| Linux x64 | 2,256 / 2,956 (76.31%) | 462 / 696 (66.37%) |
+| macOS x64 | 2,257 / 2,956 (76.35%) | 462 / 696 (66.37%) |
+| macOS ARM64 | 2,253 / 2,956 (76.21%) | 462 / 696 (66.37%) |
 
 The collector includes `Aardvark.Embree` and excludes `GeneratedCodeAttribute`. Compiler-generated lambda bodies are not excluded by configuration. Native Embree/TBB code is not instrumented. These are measured baselines, not a 100% coverage claim.
 
-Local TRX and Cobertura artifacts are under `TestResults/windows-final` and `TestResults/linux-ci`. CI artifacts are attached to the linked runs as `test-results-windows-x64`, `test-results-linux-x64`, `test-results-macos-x64`, and `test-results-macos-arm64`. Result totals and skip names come from their TRX files.
+CI artifacts are attached to the linked runs as `test-results-windows-x64`, `test-results-linux-x64`, `test-results-macos-x64`, and `test-results-macos-arm64`. Result totals and skip names come from their TRX files.
 
 ## Packaging and CI behavior
+
+The native binaries and headers are unchanged since commit [9e614b3](https://github.com/aardvark-community/Aardvark.Embree/commit/9e614b3901c528c61a304c7f43ecf36b729fcb40) (`git diff 9e614b3..bfb0265 -- libs include` is empty). The following checks were performed at that commit and were not repeated:
 
 - All four downloaded CPU distributions matched their published SHA-256 digests; see [native provenance](NATIVE_DEPENDENCIES.md).
 - All 21 embedded native files matched the repository binaries by SHA-256. Loader aliases matched their corresponding versioned libraries.
@@ -41,8 +43,22 @@ Local TRX and Cobertura artifacts are under `TestResults/windows-final` and `Tes
 - Fresh package consumers outside the repository passed native version, triangle intersection, and occlusion checks on Windows and Linux with repository library-path variables unset.
 - Fault-injection checks confirmed that a printed passing summary cannot override a nonzero main-suite or diagnostic-suite exit code. Missing TRX, missing coverage, and zero executed tests also fail the runner; a valid successful fixture passes.
 
-## Independent review and remaining limits
+The ImageSharp test dependency was removed; restore no longer reports its NU1902/NU1903 vulnerability warnings.
 
-A separate agent completed the independent review of native layouts, signatures, callback lifetimes, distribution hashes, aliases, the built NuGet package, CI handling, and documentation. Findings concerning callback signatures and lifetimes, probe output handling, coverage exclusions, skip counting, and misleading historical explanations were corrected. The final review reported **no blocking findings remaining**.
+## Review and remaining limits
 
-The existing skips and macOS ARM64 filters remain validation limits and are reported above. Existing restore warnings concerning the unchanged ImageSharp test dependency were observed; managed dependencies were retained as planned. Merging and publication remain separate from this validation task.
+A PR review of commit 9e614b3 reported 15 findings. All were resolved with tests, and the per-finding resolution is recorded in the pull request. Notable corrections:
+
+- removal of two bindings without a native export;
+- the `rtcInterpolateN` signature;
+- closest-point queries through instances;
+- argument filters in instanced packet queries;
+- loss of collision results under Embree's parallel callbacks.
+
+Remaining limits:
+- **Buffer offsets.** The offset parameters of the buffer-based geometry constructors are inconsistent (byte versus element offsets).
+- **Logged errors.** `Device.CheckError` logs, rather than throws, `InvalidOperation` and `InvalidArgument` errors; two tests trigger such errors and still pass.
+- **One skip.** The skipped shared-buffer instance-array diagnostic remains.
+- **Windows-only measurements.** Exported names, collision pair semantics and scalar filter behaviour were measured on Windows x64. The tests that encode them passed on all four platforms.
+
+Merging and publication remain separate from this validation.
